@@ -156,7 +156,9 @@
 
   function fullSegmentDescription(scene, index) {
     var text = String(scene.text || "").trim();
-    return normalize(scene.heading) === "introduction" || !text ? text : scene.heading + "\n\n" + text;
+    var segment = archiveSegmentForScene(scene, index);
+    var isIntro = segment ? segment.intro === true : normalize(scene.heading) === "introduction";
+    return isIntro || !text ? text : scene.heading + "\n\n" + text;
   }
 
   function defaultSegmentMetadata(scene, index) {
@@ -211,8 +213,9 @@
   }
 
   function saveVisibleMetadata(profileKey, segmentIndex) {
-    var meta = metadataFor(profileKey || elements.metadataProfile.value, segmentIndex == null ? selectedMetadataSegmentIndex() : segmentIndex);
-    meta.title = elements.postTitle.value;
+    var key = profileKey || elements.metadataProfile.value;
+    var meta = metadataFor(key, segmentIndex == null ? selectedMetadataSegmentIndex() : segmentIndex);
+    meta.title = key === "youtube-full" ? fullVideoTitle(elements.postTitle.value) : elements.postTitle.value;
     meta.description = elements.postDescription.value;
     meta.hashtags = elements.postHashtags.value;
   }
@@ -221,7 +224,7 @@
     var key = elements.metadataProfile.value;
     var index = selectedMetadataSegmentIndex();
     var meta = metadataFor(key, index);
-    elements.postTitle.value = meta.title || elements.title.value;
+    elements.postTitle.value = meta.title || (key === "youtube-full" ? fullVideoTitle(elements.title.value) : elements.title.value);
     elements.postDescription.value = meta.description || "";
     elements.postHashtags.value = meta.hashtags || "";
     elements.postSegment.disabled = key === "youtube-full" || !scenes.length;
@@ -240,7 +243,7 @@
   }
 
   function fullVideoTitle(title) {
-    var value = String(title || "").trim();
+    var value = String(title || "").trim().replace(/\s+\(Full Video\)$/i, "").trim();
     return value ? value + " (Full Video)" : "";
   }
 
@@ -270,7 +273,7 @@
   function restoreSermonMetadata(sermon) {
     var full = metadataByProfile["youtube-full"];
     if (!full || typeof full !== "object") full = metadataByProfile["youtube-full"] = {};
-    if (!full.title || full.title === sermon.title) full.title = fullVideoTitle(sermon.title);
+    full.title = fullVideoTitle(full.title || elements.title.value || sermon.title);
     if (!full.hashtags) full.hashtags = activeSermonVideoTags.join(" ");
     var generatedDescription = defaultDescription(sermon.text);
     var chapters = chapterDescription();
@@ -357,7 +360,7 @@
       if (isHeading(line) && !isVideoTitle) {
         flushLines();
         if (current.text.trim()) {
-          var hasArchiveIntro = activeSermonSegments.length && normalize(activeSermonSegments[0].heading) === "introduction";
+          var hasArchiveIntro = activeSermonSegments.length && activeSermonSegments[0].intro === true;
           if (output.length || hasArchiveIntro || !activeSermonSegments.length) {
             output.push(current);
           } else {
@@ -1236,6 +1239,10 @@
       saveProject();
     });
     elements.metadataProfile.addEventListener("change", function () { saveVisibleMetadata(lastMetadataProfile, lastMetadataSegmentIndex); showMetadata(); saveProject(); });
+    elements.postTitle.addEventListener("blur", function () {
+      if (elements.metadataProfile.value !== "youtube-full") return;
+      saveVisibleMetadata(); showMetadata(); saveProject();
+    });
     [elements.postTitle, elements.postDescription, elements.postHashtags].forEach(function (field) { field.addEventListener("input", function () {
       if (field === elements.postDescription && elements.metadataProfile.value === "youtube-full") youtubeChaptersAuto = false;
       saveVisibleMetadata(); saveProject();
