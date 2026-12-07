@@ -10,6 +10,8 @@
     narrationFile: $("#narration-file"), narrationName: $("#narration-name"), narration: $("#narration-audio"),
     visualFiles: $("#visual-files"), visualName: $("#visual-name"), musicFile: $("#music-file"), musicName: $("#music-name"),
     music: $("#music-audio"), musicVolume: $("#music-volume"), musicVolumeValue: $("#music-volume-value"),
+    ttsVoice: $("#tts-voice"), ttsSpeed: $("#tts-speed"), ttsSpeedValue: $("#tts-speed-value"), ttsGain: $("#tts-gain"), ttsGainValue: $("#tts-gain-value"),
+    generateTts: $("#generate-tts"), cancelTts: $("#cancel-tts"), downloadNarration: $("#download-narration"), ttsProgress: $("#tts-progress"), ttsStatus: $("#tts-status"),
     metadataProfile: $("#metadata-platform"), postTitle: $("#post-title"), postDescription: $("#post-description"), postHashtags: $("#post-hashtags"),
     outputProfile: $("#output-profile"), resolution: $("#output-resolution"), scope: $("#render-scope"), section: $("#render-section"), canvas: $("#video-canvas"),
     stage: $("#preview-stage"), sceneReadout: $("#scene-readout"), timeReadout: $("#time-readout"),
@@ -29,6 +31,7 @@
     "instagram-reels": { label: "Instagram Reels", ratio: "portrait", filename: "instagram-reels" }
   };
   var profileKeys = Object.keys(profiles);
+  var kokoroVoices = new Set(["af_heart", "af_alloy", "af_aoede", "af_bella", "af_jessica", "af_kore", "af_nicole", "af_nova", "af_river", "af_sarah", "af_sky", "am_adam", "am_echo", "am_eric", "am_fenrir", "am_liam", "am_michael", "am_onyx", "am_puck", "am_santa", "bf_alice", "bf_emma", "bf_isabella", "bf_lily", "bm_daniel", "bm_fable", "bm_george", "bm_lewis"]);
   var records = [];
   var selectedSermonNumber = "";
   var pendingSectionIndex = null;
@@ -68,6 +71,9 @@
   var renderTimer = 0;
   var renderInterval = 0;
   var priorDownloadUrl = "";
+  var ttsWorker = null;
+  var ttsRequestId = 0;
+  var ttsBusy = false;
 
   function escapeHtml(value) {
     return String(value == null ? "" : value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -101,7 +107,11 @@
       destinations: elements.destinations.filter(function (input) { return input.checked; }).map(function (input) { return input.dataset.destination; }),
       captions: elements.captionsEnabled.checked,
       outro: elements.outro.value,
-      musicVolume: elements.musicVolume.value
+      musicVolume: elements.musicVolume.value,
+      ttsModel: "q4",
+      ttsVoice: elements.ttsVoice.value,
+      ttsSpeed: elements.ttsSpeed.value,
+      ttsGain: elements.ttsGain.value
     };
     try {
       localStorage.setItem("dvs-broadcast-project-v1", JSON.stringify(project));
@@ -452,11 +462,110 @@
       elements.narration.src = narrationUrl;
       elements.narrationName.textContent = file.name;
       elements.narration.load();
+      elements.downloadNarration.hidden = true;
     } else {
       elements.narrationName.textContent = "Choose WAV, MP3, M4A, or another browser audio file";
+      elements.downloadNarration.hidden = true;
     }
     rebuildTimeline();
     saveProject();
+  }
+
+  function narrationText() {
+    return String(elements.script.value || "").split(/\n{2,}/).map(function (part) { return part.trim(); }).filter(function (part) { return part && !isHeading(part); }).join("\n\n");
+  }
+
+  function setTtsBusy(busy) {
+    ttsBusy = busy;
+    elements.generateTts.disabled = busy;
+    elements.cancelTts.hidden = !busy;
+    elements.ttsProgress.hidden = !busy;
+    elements.ttsVoice.disabled = busy;
+    elements.ttsSpeed.disabled = busy;
+    elements.ttsGain.disabled = busy;
+  }
+
+  function generateKokoroNarration() {
+    if (ttsBusy) return;
+    var text = narrationText();
+    if (!text.trim()) {
+      elements.ttsStatus.textContent = "Add narration text before generating speech.";
+      elements.script.focus();
+      return;
+    }
+    if (!window.Worker) {
+      elements.ttsStatus.textContent = "This browser does not support the Kokoro background worker.";
+      return;
+    }
+    try {
+      if (!ttsWorker) {
+        ttsWorker = new Worker("/kokoro-q4.worker.js", { type: "module" });
+        ttsWorker.addEventListener("message", handleTtsMessage);
+        ttsWorker.addEventListener("error", function (event) {
+          if (!ttsBusy) return;
+          elements.ttsStatus.textContent = event.message || "The Kokoro worker stopped unexpectedly.";
+          ttsWorker = null;
+          setTtsBusy(false);
+        });
+      }
+      ttsRequestId += 1;
+      setTtsBusy(true);
+      elements.ttsProgress.value = 0;
+      elements.ttsStatus.textContent = "Starting Kokoro Q4 in this browser…";
+      saveProject();
+      ttsWorker.postMessage({ type: "generate", requestId: ttsRequestId, text: text, voice: elements.ttsVoice.value, speed: Number(elements.ttsSpeed.value), gain: Number(elements.ttsGain.value) });
+    } catch (error) {
+      elements.ttsStatus.textContent = "Could not start Kokoro Q4: " + String(error.message || error);
+      setTtsBusy(false);
+    }
+  }
+
+  function handleTtsMessage(event) {
+    var message = event.data || {};
+    if (message.requestId !== ttsRequestId) return;
+    if (message.type === "progress") {
+      elements.ttsProgress.value = Math.max(0, Math.min(99, Number(message.percent) || 0));
+      elements.ttsStatus.textContent = message.message || "Generating narration…";
+      return;
+    }
+    if (message.type === "complete") {
+      var blob = new Blob([message.wav], { type: "audio/wav" });
+      if (narrationUrl) URL.revokeObjectURL(narrationUrl);
+      elements.narration.pause();
+      elements.narration.removeAttribute("src");
+      narrationUrl = URL.createObjectURL(blob);
+      elements.narration.src = narrationUrl;
+      elements.narration.load();
+      elements.narrationFile.value = "";
+      var voiceLabel = elements.ttsVoice.selectedOptions[0] ? elements.ttsVoice.selectedOptions[0].textContent : elements.ttsVoice.value;
+      var label = "Kokoro Q4 · " + voiceLabel + " · " + Math.round(Number(elements.ttsSpeed.value) * 100) + "%";
+      var filename = "da-vinci-scriptures" + (selectedSermonNumber ? "-" + selectedSermonNumber : "") + "-" + slug(elements.title.value) + "-kokoro-q4-" + elements.ttsVoice.value + ".wav";
+      elements.narrationName.textContent = label;
+      elements.downloadNarration.href = narrationUrl;
+      elements.downloadNarration.download = filename;
+      elements.downloadNarration.hidden = false;
+      elements.ttsProgress.value = 100;
+      elements.ttsStatus.textContent = "Narration ready · " + message.chunks + " spoken section" + (message.chunks === 1 ? "" : "s") + ". Preview it below or render the video.";
+      setTtsBusy(false);
+      rebuildTimeline();
+      saveProject();
+      return;
+    }
+    if (message.type === "cancelled") {
+      elements.ttsStatus.textContent = "Speech generation cancelled. Your settings are saved.";
+      setTtsBusy(false);
+      return;
+    }
+    if (message.type === "error") {
+      elements.ttsStatus.textContent = "Kokoro Q4: " + message.message;
+      setTtsBusy(false);
+    }
+  }
+
+  function cancelKokoroNarration() {
+    if (!ttsBusy || !ttsWorker) return;
+    elements.ttsStatus.textContent = "Cancelling after the current model operation…";
+    ttsWorker.postMessage({ type: "cancel", requestId: ttsRequestId });
   }
 
   function loadMusic(file) {
@@ -753,6 +862,16 @@
     elements.captionsEnabled.checked = cachedProject.captions !== false;
     elements.outro.value = String(cachedProject.outro == null ? 10 : Math.max(0, Math.min(20, Number(cachedProject.outro))));
     elements.musicVolume.value = String(cachedProject.musicVolume == null ? 18 : Math.max(0, Math.min(50, Number(cachedProject.musicVolume))));
+    elements.ttsVoice.value = kokoroVoices.has(cachedProject.ttsVoice) ? cachedProject.ttsVoice : "af_heart";
+    elements.ttsSpeed.value = String(Math.max(.6, Math.min(1.4, Number(cachedProject.ttsSpeed) || 1.2)));
+    elements.ttsGain.value = String(Math.max(60, Math.min(140, Number(cachedProject.ttsGain) || 100)));
+    elements.ttsSpeedValue.value = Math.round(Number(elements.ttsSpeed.value) * 100) + "%";
+    elements.ttsSpeedValue.textContent = elements.ttsSpeedValue.value;
+    elements.ttsGainValue.value = elements.ttsGain.value + "%";
+    elements.ttsGainValue.textContent = elements.ttsGainValue.value;
+    elements.ttsStatus.textContent = cachedProject.ttsVoice || cachedProject.ttsSpeed || cachedProject.ttsGain
+      ? "Your previous Kokoro Q4 voice settings were restored from this browser."
+      : "Settings save in this browser. First use downloads the Kokoro Q4 model weights (about 305 MB).";
     elements.musicVolumeValue.value = elements.musicVolume.value + "%";
     elements.musicVolumeValue.textContent = elements.musicVolume.value + "%";
     lastMetadataProfile = elements.metadataProfile.value;
@@ -783,6 +902,19 @@
     $("#clear-script").addEventListener("click", function () { elements.script.value = ""; updateScript(); });
     elements.destinations.forEach(function (input) { input.addEventListener("change", updateDestinations); });
     elements.narrationFile.addEventListener("change", function () { loadNarration(elements.narrationFile.files[0]); });
+    elements.generateTts.addEventListener("click", generateKokoroNarration);
+    elements.cancelTts.addEventListener("click", cancelKokoroNarration);
+    elements.ttsVoice.addEventListener("change", saveProject);
+    elements.ttsSpeed.addEventListener("input", function () {
+      elements.ttsSpeedValue.value = Math.round(Number(elements.ttsSpeed.value) * 100) + "%";
+      elements.ttsSpeedValue.textContent = elements.ttsSpeedValue.value;
+      saveProject();
+    });
+    elements.ttsGain.addEventListener("input", function () {
+      elements.ttsGainValue.value = elements.ttsGain.value + "%";
+      elements.ttsGainValue.textContent = elements.ttsGainValue.value;
+      saveProject();
+    });
     elements.visualFiles.addEventListener("change", function () { loadVisuals(elements.visualFiles.files); });
     elements.musicFile.addEventListener("change", function () { loadMusic(elements.musicFile.files[0]); });
     elements.narration.addEventListener("loadedmetadata", rebuildTimeline);

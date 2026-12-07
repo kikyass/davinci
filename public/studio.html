@@ -66,6 +66,30 @@
 
           <section class="studio-panel" aria-labelledby="media-title">
             <div class="panel-heading"><span class="panel-number">03</span><div><p class="panel-kicker">ADD PRODUCTION ASSETS</p><h2 id="media-title">Voice & visuals</h2></div></div>
+            <div class="tts-box" aria-labelledby="tts-title">
+              <div class="tts-box-heading"><div><p class="panel-kicker">TEXT TO SPEECH</p><h3 id="tts-title">Kokoro Q4 narration</h3></div><span class="tts-model-badge">4-BIT · IN BROWSER</span></div>
+              <label class="field-label" for="tts-voice">Voice</label>
+              <select class="text-input" id="tts-voice">
+                <optgroup label="American · Female">
+                  <option value="af_heart" selected>Heart</option><option value="af_alloy">Alloy</option><option value="af_aoede">Aoede</option><option value="af_bella">Bella</option><option value="af_jessica">Jessica</option><option value="af_kore">Kore</option><option value="af_nicole">Nicole</option><option value="af_nova">Nova</option><option value="af_river">River</option><option value="af_sarah">Sarah</option><option value="af_sky">Sky</option>
+                </optgroup>
+                <optgroup label="American · Male">
+                  <option value="am_adam">Adam</option><option value="am_echo">Echo</option><option value="am_eric">Eric</option><option value="am_fenrir">Fenrir</option><option value="am_liam">Liam</option><option value="am_michael">Michael</option><option value="am_onyx">Onyx</option><option value="am_puck">Puck</option><option value="am_santa">Santa</option>
+                </optgroup>
+                <optgroup label="British · Female">
+                  <option value="bf_alice">Alice</option><option value="bf_emma">Emma</option><option value="bf_isabella">Isabella</option><option value="bf_lily">Lily</option>
+                </optgroup>
+                <optgroup label="British · Male">
+                  <option value="bm_daniel">Daniel</option><option value="bm_fable">Fable</option><option value="bm_george">George</option><option value="bm_lewis">Lewis</option>
+                </optgroup>
+              </select>
+              <div class="tts-slider-row"><label for="tts-speed">Speaking speed</label><input id="tts-speed" type="range" min="0.6" max="1.4" step="0.01" value="1.2"><output id="tts-speed-value" for="tts-speed">120%</output></div>
+              <div class="tts-slider-row"><label for="tts-gain">Output gain</label><input id="tts-gain" type="range" min="60" max="140" step="1" value="100"><output id="tts-gain-value" for="tts-gain">100%</output></div>
+              <div class="tts-actions"><button class="subtle-button tts-generate" id="generate-tts" type="button">Generate narration</button><button class="subtle-button" id="cancel-tts" type="button" hidden>Cancel</button><a class="subtle-button tts-download" id="download-narration" href="#" download hidden>Download WAV</a></div>
+              <progress class="tts-progress" id="tts-progress" max="100" value="0" hidden></progress>
+              <p class="tts-status" id="tts-status" role="status" aria-live="polite">Settings save in this browser. First use downloads the Kokoro Q4 model weights (about 305 MB).</p>
+              <p class="field-note">Runs in this browser using <a href="https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX" target="_blank" rel="noopener">Kokoro-82M Q4</a>. Your script is not sent to the model host.</p>
+            </div>
             <label class="upload-card" for="narration-file"><span class="upload-symbol">♫</span><span><strong>Narration audio</strong><small id="narration-name">Choose WAV, MP3, M4A, or another browser audio file</small></span><span class="upload-cta">Choose file</span></label>
             <input class="visually-hidden" id="narration-file" type="file" accept="audio/*">
             <audio class="audio-player" id="narration-audio" controls preload="metadata" aria-label="Narration audio preview"></audio>
