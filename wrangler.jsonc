@@ -1,10 +1,21 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "davinci",
+  "main": "./src/worker.js",
   "compatibility_date": "2026-12-06",
   "workers_dev": true,
+  "r2_buckets": [
+    {
+      "binding": "KOKORO_MODELS",
+      "bucket_name": "davinci-kokoro-models"
+    }
+  ],
   "assets": {
     "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api/kokoro/*"
+    ],
     "not_found_handling": "404-page"
   }
 }

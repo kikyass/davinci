@@ -1,6 +1,7 @@
 "use strict";
 
 const MODEL_ID = "onnx-community/Kokoro-82M-v1.0-ONNX";
+const MODEL_REVISION = "1939ad2a8e416c0acfeecc08a694d14ef25f2231";
 const RUNTIMES = [
   "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js",
   "https://unpkg.com/kokoro-js@1.2.1/dist/kokoro.web.js"
@@ -13,6 +14,7 @@ const VOICES = new Set([
 
 let kokoro = null;
 let loadPromise = null;
+let modelFetchInstalled = false;
 const cancelled = new Set();
 
 function send(type, requestId, details, transfer) {
@@ -33,11 +35,44 @@ async function importKokoro() {
   throw new Error("Kokoro runtime could not load. " + failures.join(" · "));
 }
 
+function installSameOriginModelProxy() {
+  if (modelFetchInstalled) return;
+  modelFetchInstalled = true;
+  const originalFetch = globalThis.fetch.bind(globalThis);
+  const modelPrefix = "/" + MODEL_ID + "/resolve/";
+  globalThis.fetch = function (input, init) {
+    let request;
+    try {
+      request = new Request(input, init);
+    } catch {
+      return originalFetch(input, init);
+    }
+    let url;
+    try {
+      url = new URL(request.url);
+    } catch {
+      return originalFetch(request);
+    }
+    if (url.hostname !== "huggingface.co" || !url.pathname.startsWith(modelPrefix)) {
+      return originalFetch(request);
+    }
+
+    const resolved = url.pathname.slice(modelPrefix.length);
+    const slash = resolved.indexOf("/");
+    if (slash < 1 || slash === resolved.length - 1) return originalFetch(request);
+    const assetPath = resolved.slice(slash + 1);
+    const proxied = new URL("/api/kokoro/" + MODEL_REVISION + "/" + assetPath, self.location.origin);
+    proxied.search = url.search;
+    return originalFetch(new Request(proxied.toString(), request));
+  };
+}
+
 async function loadModel(requestId) {
   if (kokoro) return kokoro;
   if (!loadPromise) {
     loadPromise = (async function () {
       send("progress", requestId, { percent: 2, message: "Loading Kokoro Q4 runtime…" });
+      installSameOriginModelProxy();
       const KokoroTTS = await importKokoro();
       send("progress", requestId, { percent: 5, message: "Downloading Kokoro Q4 model weights…" });
       kokoro = await KokoroTTS.from_pretrained(MODEL_ID, {
