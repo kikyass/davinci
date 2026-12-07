@@ -2,6 +2,7 @@
 
 const MODEL_REVISION = "1939ad2a8e416c0acfeecc08a694d14ef25f2231";
 const API_PREFIX = "/api/kokoro/" + MODEL_REVISION + "/";
+const MUSIC_PREFIX = "/api/music/music-20261207/";
 const MODEL_FILES = new Set([
   "config.json",
   "tokenizer.json",
@@ -36,12 +37,85 @@ const MODEL_FILES = new Set([
   "voices/bm_george.bin",
   "voices/bm_lewis.bin"
 ]);
+const MUSIC_TRACKS = new Set([
+  "tracks/Absent.mp3",
+  "tracks/Adventures Begin.mp3",
+  "tracks/Air.mp3",
+  "tracks/Antique.mp3",
+  "tracks/Arbiters Trial.mp3",
+  "tracks/Atmospheric Guitar.mp3",
+  "tracks/Avocado.mp3",
+  "tracks/Ballad.mp3",
+  "tracks/Breton.mp3",
+  "tracks/Careful.mp3",
+  "tracks/Charmed.mp3",
+  "tracks/Chill Vibes.mp3",
+  "tracks/Chillout.mp3",
+  "tracks/Coffee Time.mp3",
+  "tracks/Cool Lofi.mp3",
+  "tracks/Daydreams.mp3",
+  "tracks/Digital Mayham.mp3",
+  "tracks/Dreaming.mp3",
+  "tracks/Dreamscape.mp3",
+  "tracks/Dripping.mp3",
+  "tracks/Drum Story.mp3",
+  "tracks/Echoes.mp3",
+  "tracks/Enjoy.mp3",
+  "tracks/Enlivening.mp3",
+  "tracks/ESTD.mp3",
+  "tracks/Eternity.mp3",
+  "tracks/Ethereum.mp3",
+  "tracks/Fantasy.mp3",
+  "tracks/Feeling Good.mp3",
+  "tracks/Getaway.mp3",
+  "tracks/Glamorous.mp3",
+  "tracks/Harmony.mp3",
+  "tracks/Heritage.mp3",
+  "tracks/Homely.mp3",
+  "tracks/Hopeful.mp3",
+  "tracks/Insidious.mp3",
+  "tracks/Irish Waltz.mp3",
+  "tracks/Knockturnal.mp3",
+  "tracks/Legend.mp3",
+  "tracks/Longing.mp3",
+  "tracks/Loving.mp3",
+  "tracks/Lucifer.mp3",
+  "tracks/Luxury.mp3",
+  "tracks/Memories.mp3",
+  "tracks/Metal Is Trash.mp3",
+  "tracks/Meticulous.mp3",
+  "tracks/Naturally.mp3",
+  "tracks/Peaceful.mp3",
+  "tracks/Rainy.mp3",
+  "tracks/Recovery.mp3",
+  "tracks/Relief.mp3",
+  "tracks/Revelations.mp3",
+  "tracks/Rock Me Now.mp3",
+  "tracks/Rogue.mp3",
+  "tracks/Sentimental.mp3",
+  "tracks/Serenade.mp3",
+  "tracks/Serenity.mp3",
+  "tracks/Soaked.mp3",
+  "tracks/Stadium Rock.mp3",
+  "tracks/Swing.mp3",
+  "tracks/Syndicate.mp3",
+  "tracks/Tariro.mp3",
+  "tracks/The Era of Rock.mp3",
+  "tracks/There Be Dragons.mp3",
+  "tracks/Thoughtful.mp3",
+  "tracks/Thrilled.mp3",
+  "tracks/Vibing.mp3",
+  "tracks/Warm Place.mp3",
+  "tracks/Warriors.mp3",
+  "tracks/Whistle.mp3",
+  "tracks/Your Vibe.mp3"
+]);
 
-function modelHeaders(object, key) {
+function assetHeaders(object, contentType) {
   const headers = new Headers({
     "Accept-Ranges": "bytes",
     "Cache-Control": "public, max-age=31536000, immutable",
-    "Content-Type": key.endsWith(".json") ? "application/json; charset=utf-8" : "application/octet-stream",
+    "Content-Type": contentType,
     "X-Content-Type-Options": "nosniff"
   });
   if (object.httpEtag) headers.set("ETag", object.httpEtag);
@@ -104,15 +178,14 @@ function notFound() {
   return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
 }
 
-async function serveModel(request, env, relativePath) {
-  if (!MODEL_FILES.has(relativePath)) return notFound();
+async function serveR2Object(request, bucket, key, contentType) {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
   }
 
-  const head = await env.KOKORO_MODELS.head(relativePath);
+  const head = await bucket.head(key);
   if (!head) return notFound();
-  const headers = modelHeaders(head, relativePath);
+  const headers = assetHeaders(head, contentType);
   if (isNotModified(request, head)) return new Response(null, { status: 304, headers });
 
   let range = null;
@@ -126,7 +199,7 @@ async function serveModel(request, env, relativePath) {
 
   const object = request.method === "HEAD"
     ? head
-    : await env.KOKORO_MODELS.get(relativePath, range ? { range: { offset: range.offset, length: range.length } } : undefined);
+    : await bucket.get(key, range ? { range: { offset: range.offset, length: range.length } } : undefined);
   if (!object) return notFound();
 
   if (range && object.range) {
@@ -141,17 +214,38 @@ async function serveModel(request, env, relativePath) {
   return new Response(request.method === "HEAD" ? null : object.body, { status: 200, headers });
 }
 
+async function serveModel(request, env, relativePath) {
+  if (!MODEL_FILES.has(relativePath)) return notFound();
+  const contentType = relativePath.endsWith(".json") ? "application/json; charset=utf-8" : "application/octet-stream";
+  return serveR2Object(request, env.KOKORO_MODELS, relativePath, contentType);
+}
+
+async function serveMusic(request, env, trackPath) {
+  if (!MUSIC_TRACKS.has(trackPath)) return notFound();
+  return serveR2Object(request, env.BACKGROUND_MUSIC, trackPath, "audio/mpeg");
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (!url.pathname.startsWith(API_PREFIX)) return env.ASSETS.fetch(request);
-
-    let relativePath;
-    try {
-      relativePath = decodeURIComponent(url.pathname.slice(API_PREFIX.length));
-    } catch {
-      return notFound();
+    if (url.pathname.startsWith(API_PREFIX)) {
+      let relativePath;
+      try {
+        relativePath = decodeURIComponent(url.pathname.slice(API_PREFIX.length));
+      } catch {
+        return notFound();
+      }
+      return serveModel(request, env, relativePath);
     }
-    return serveModel(request, env, relativePath);
+    if (url.pathname.startsWith(MUSIC_PREFIX)) {
+      let trackPath;
+      try {
+        trackPath = decodeURIComponent(url.pathname.slice(MUSIC_PREFIX.length));
+      } catch {
+        return notFound();
+      }
+      return serveMusic(request, env, trackPath);
+    }
+    return env.ASSETS.fetch(request);
   }
 };

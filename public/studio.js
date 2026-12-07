@@ -9,10 +9,10 @@
     destinations: $$("[data-destination]"), destinationSummary: $("#destination-summary"),
     narrationFile: $("#narration-file"), narrationName: $("#narration-name"), narration: $("#narration-audio"),
     visualFiles: $("#visual-files"), visualName: $("#visual-name"), musicFile: $("#music-file"), musicName: $("#music-name"),
-    music: $("#music-audio"), musicVolume: $("#music-volume"), musicVolumeValue: $("#music-volume-value"),
+    music: $("#music-audio"), musicLibrary: $("#music-library"), musicVolume: $("#music-volume"), musicVolumeValue: $("#music-volume-value"),
     ttsVoice: $("#tts-voice"), ttsSpeed: $("#tts-speed"), ttsSpeedValue: $("#tts-speed-value"), ttsGain: $("#tts-gain"), ttsGainValue: $("#tts-gain-value"),
     generateTts: $("#generate-tts"), cancelTts: $("#cancel-tts"), downloadNarration: $("#download-narration"), ttsProgress: $("#tts-progress"), ttsStatus: $("#tts-status"),
-    metadataProfile: $("#metadata-platform"), postTitle: $("#post-title"), postDescription: $("#post-description"), postHashtags: $("#post-hashtags"),
+    metadataProfile: $("#metadata-platform"), postSegment: $("#post-segment"), postTitle: $("#post-title"), postDescription: $("#post-description"), postHashtags: $("#post-hashtags"), segmentMetadataNote: $("#segment-metadata-note"),
     outputProfile: $("#output-profile"), resolution: $("#output-resolution"), scope: $("#render-scope"), section: $("#render-section"), canvas: $("#video-canvas"),
     stage: $("#preview-stage"), sceneReadout: $("#scene-readout"), timeReadout: $("#time-readout"),
     captionsEnabled: $("#captions-enabled"), outro: $("#outro-seconds"), outroValue: $("#outro-value"),
@@ -20,7 +20,7 @@
     renderHint: $("#render-hint"), renderStatus: $("#render-progress"), renderLabel: $("#render-progress-label"),
     renderTime: $("#render-progress-time"), renderBar: $("#render-progress-bar"), exportNote: $("#export-note"),
     previewState: $("#preview-state"), previewPlay: $("#preview-play"), captionPreview: $("#caption-preview"),
-    captionNote: $("#caption-note"), saveState: $("#save-state")
+    captionNote: $("#caption-note"), saveState: $("#save-state"), downloadSegmentMetadata: $("#download-segment-metadata")
   };
 
   var profiles = {
@@ -37,8 +37,13 @@
   var pendingSectionIndex = null;
   var metadataByProfile = {};
   var lastMetadataProfile = "youtube-full";
+  var lastMetadataSegmentIndex = 0;
   var cachedProject = {};
   var scenes = [];
+  var musicRecommendations = {};
+  var musicTracks = [];
+  var selectedMusicTrack = "";
+  var musicSelectionMode = "recommendation";
   var cues = [];
   var scriptDuration = 30;
   var videoDuration = 40;
@@ -102,12 +107,15 @@
       resolution: elements.resolution.value,
       scope: elements.scope.value,
       section: elements.section.value,
+      metadataSegment: elements.postSegment.value,
       metadataProfile: elements.metadataProfile.value,
       metadataByProfile: metadataByProfile,
       destinations: elements.destinations.filter(function (input) { return input.checked; }).map(function (input) { return input.dataset.destination; }),
       captions: elements.captionsEnabled.checked,
       outro: elements.outro.value,
       musicVolume: elements.musicVolume.value,
+      musicTrack: selectedMusicTrack,
+      musicMode: musicSelectionMode,
       ttsModel: "q4",
       ttsVoice: elements.ttsVoice.value,
       ttsSpeed: elements.ttsSpeed.value,
@@ -115,6 +123,7 @@
     };
     try {
       localStorage.setItem("dvs-broadcast-project-v1", JSON.stringify(project));
+      cachedProject = project;
       setStatus("Saved in this browser", "saved");
     } catch (error) {
       setStatus("Could not save this draft", "error");
@@ -126,26 +135,75 @@
     catch (error) { return {}; }
   }
 
-  function currentMetadata() {
-    var key = elements.metadataProfile.value;
-    if (!metadataByProfile[key]) metadataByProfile[key] = { title: elements.title.value, description: "", hashtags: "" };
-    return metadataByProfile[key];
+  function metadataSegmentKey(scene, index) {
+    return slug(scene.heading || "segment") + "-" + String(index + 1).padStart(2, "0");
   }
 
-  function saveVisibleMetadata(profileKey) {
-    metadataByProfile[profileKey || elements.metadataProfile.value] = {
-      title: elements.postTitle.value,
-      description: elements.postDescription.value,
-      hashtags: elements.postHashtags.value
+  function defaultSegmentTags(scene) {
+    var ignored = new Set(["and", "are", "for", "from", "into", "that", "the", "this", "what", "when", "where", "which", "who", "why", "with", "you", "your"]);
+    var words = normalize(scene.heading || "").split(/[^a-z0-9]+/).filter(function (word) { return word.length > 2 && !ignored.has(word); });
+    var topic = words.slice(0, 5).map(function (word) { return word.charAt(0).toUpperCase() + word.slice(1); }).join("");
+    return [topic ? "#" + topic : "", "#BibleStudy", "#DaVinciScriptures"].filter(Boolean).join(" ");
+  }
+
+  function defaultSegmentMetadata(scene, index) {
+    var heading = scene.heading || "Segment " + (index + 1);
+    var base = elements.title.value.trim();
+    var title = base && normalize(heading) !== normalize(base) ? base + " — " + heading : heading;
+    var segmentText = String(scene.text || "").trim();
+    if (index === 0 && segmentText) {
+      var firstLine = segmentText.split(/\r?\n/)[0].trim();
+      if (normalize(firstLine) === normalize(base)) segmentText = segmentText.slice(segmentText.indexOf("\n") + 1).trim();
+    }
+    return {
+      title: title.slice(0, 150),
+      description: defaultDescription(segmentText) || (base ? "A short segment from " + base + "." : heading + "."),
+      hashtags: defaultSegmentTags(scene)
     };
   }
 
+  function metadataFor(profileKey, segmentIndex) {
+    var key = profileKey || elements.metadataProfile.value;
+    if (!metadataByProfile[key] || typeof metadataByProfile[key] !== "object") metadataByProfile[key] = { title: elements.title.value, description: "", hashtags: "" };
+    var profileMeta = metadataByProfile[key];
+    if (key === "youtube-full" || !scenes.length) return profileMeta;
+    if (!profileMeta.segments || typeof profileMeta.segments !== "object") profileMeta.segments = {};
+    var index = Math.max(0, Math.min(Number(segmentIndex) || 0, scenes.length - 1));
+    var scene = scenes[index];
+    var sceneKey = metadataSegmentKey(scene, index);
+    if (!profileMeta.segments[sceneKey]) profileMeta.segments[sceneKey] = defaultSegmentMetadata(scene, index);
+    return profileMeta.segments[sceneKey];
+  }
+
+  function selectedMetadataSegmentIndex() {
+    return Math.max(0, Math.min(Number(elements.postSegment.value || 0), Math.max(0, scenes.length - 1)));
+  }
+
+  function currentMetadata() {
+    return metadataFor(elements.metadataProfile.value, selectedMetadataSegmentIndex());
+  }
+
+  function saveVisibleMetadata(profileKey, segmentIndex) {
+    var meta = metadataFor(profileKey || elements.metadataProfile.value, segmentIndex == null ? selectedMetadataSegmentIndex() : segmentIndex);
+    meta.title = elements.postTitle.value;
+    meta.description = elements.postDescription.value;
+    meta.hashtags = elements.postHashtags.value;
+  }
+
   function showMetadata() {
-    var meta = currentMetadata();
+    var key = elements.metadataProfile.value;
+    var index = selectedMetadataSegmentIndex();
+    var meta = metadataFor(key, index);
     elements.postTitle.value = meta.title || elements.title.value;
     elements.postDescription.value = meta.description || "";
     elements.postHashtags.value = meta.hashtags || "";
-    lastMetadataProfile = elements.metadataProfile.value;
+    elements.postSegment.disabled = key === "youtube-full" || !scenes.length;
+    elements.downloadSegmentMetadata.disabled = key === "youtube-full" || !scenes.length;
+    elements.segmentMetadataNote.textContent = key === "youtube-full"
+      ? "YouTube video details describe the full feature. Choose a short-form platform to edit metadata for each segment."
+      : "Each all-caps section has its own title, description, and suggested tags. Edits save by segment and platform.";
+    lastMetadataProfile = key;
+    lastMetadataSegmentIndex = index;
   }
 
   function defaultDescription(text) {
@@ -157,19 +215,22 @@
   function setSelectedSermon(sermon) {
     selectedSermonNumber = sermon.number;
     elements.title.value = sermon.title;
-    elements.script.value = sermon.text || "";
+    elements.script.value = sermon.title + (sermon.text ? "\n\n" + sermon.text : "");
     elements.selectedSermon.textContent = "SERMON " + sermon.number + " · " + sermon.category + (sermon.version ? " · " + sermon.version : "");
     var description = defaultDescription(sermon.text);
     metadataByProfile = {};
     profileKeys.forEach(function (key) {
       metadataByProfile[key] = { title: sermon.title, description: description, hashtags: "" };
     });
-    elements.metadataProfile.value = "youtube-full";
-    lastMetadataProfile = "youtube-full";
-    showMetadata();
+    elements.metadataProfile.value = elements.outputProfile.value;
+    lastMetadataProfile = elements.metadataProfile.value;
+    musicSelectionMode = "recommendation";
+    loadRecommendedMusic("", "recommendation");
     elements.sermonPicks.hidden = true;
     elements.sermonSearch.value = "";
     updateScript();
+    showMetadata();
+    applyRecommendedMusicForSermon();
     saveProject();
   }
 
@@ -194,21 +255,42 @@
 
   function isHeading(text) {
     var line = String(text || "").trim();
-    return line.length > 3 && line.length < 96 && line === line.toLocaleUpperCase("en") && /[A-Z]/.test(line) && !/[.!?]$/.test(line);
+    return line.length > 0 && line === line.toLocaleUpperCase("en") && /[A-Z]/.test(line);
   }
 
   function splitTextSections(text) {
-    var paragraphs = String(text || "").split(/\n{2,}/).map(function (part) { return part.trim(); }).filter(Boolean);
+    var lines = String(text || "").replace(/\r\n?/g, "\n").split("\n");
     var output = [];
     var current = { heading: "Introduction", text: "" };
-    paragraphs.forEach(function (paragraph) {
-      if (isHeading(paragraph)) {
+    var pendingLines = [];
+    var firstContentLine = true;
+    var paragraphBreak = false;
+    function flushLines() {
+      if (pendingLines.length) {
+        current.text += (current.text ? (paragraphBreak ? "\n\n" : "\n") : "") + pendingLines.join("\n");
+        pendingLines = [];
+        paragraphBreak = false;
+      }
+    }
+    lines.forEach(function (rawLine) {
+      var line = rawLine.trim();
+      if (!line) {
+        flushLines();
+        if (current.text) paragraphBreak = true;
+        return;
+      }
+      var isVideoTitle = firstContentLine && normalize(line) === normalize(elements.title.value.trim());
+      firstContentLine = false;
+      if (isHeading(line) && !isVideoTitle) {
+        flushLines();
         if (current.text.trim()) output.push(current);
-        current = { heading: paragraph, text: "" };
+        current = { heading: line, text: "" };
+        paragraphBreak = false;
       } else {
-        current.text += (current.text ? "\n\n" : "") + paragraph;
+        pendingLines.push(line);
       }
     });
+    flushLines();
     if (current.text.trim()) output.push(current);
     if (!output.length) output.push({ heading: "The message", text: String(text || "").trim() });
     return output;
@@ -233,18 +315,24 @@
 
   function refreshSectionSelector() {
     var previous = pendingSectionIndex == null ? Number(elements.section.value || 0) : pendingSectionIndex;
-    elements.section.innerHTML = scenes.map(function (scene, index) {
+    var options = scenes.map(function (scene, index) {
       return '<option value="' + index + '">' + escapeHtml(scene.heading || "Section " + (index + 1)) + '</option>';
     }).join("") || '<option value="0">Introduction</option>';
+    elements.section.innerHTML = options;
+    elements.postSegment.innerHTML = options;
     elements.section.value = String(Math.min(previous, Math.max(0, scenes.length - 1)));
+    var metadataIndex = Math.min(Number(elements.postSegment.value || elements.section.value || 0), Math.max(0, scenes.length - 1));
+    elements.postSegment.value = String(metadataIndex);
     pendingSectionIndex = null;
-    elements.section.disabled = elements.scope.value !== "section" || scenes.length < 2;
+    elements.section.disabled = elements.outputProfile.value === "youtube-full" || !scenes.length;
+    elements.postSegment.disabled = elements.metadataProfile.value === "youtube-full" || !scenes.length;
   }
 
   function updateRenderRanges() {
     var chosenIndex = Math.max(0, Math.min(Number(elements.section.value || 0), scenes.length - 1));
     var chosenScene = scenes[chosenIndex] || { start: 0, end: scriptDuration };
-    renderRange = elements.scope.value === "section" && scenes.length > 1 ? { start: chosenScene.start, end: chosenScene.end, index: chosenIndex } : { start: 0, end: scriptDuration, index: -1 };
+    var isSegmentOutput = elements.outputProfile.value !== "youtube-full" && scenes.length > 0;
+    renderRange = isSegmentOutput ? { start: chosenScene.start, end: chosenScene.end, index: chosenIndex } : { start: 0, end: scriptDuration, index: -1 };
     renderContentDuration = Math.max(.2, renderRange.end - renderRange.start);
     renderDuration = renderContentDuration + Number(elements.outro.value || 0);
     previewRange = renderRange;
@@ -278,10 +366,10 @@
     });
     refreshSectionSelector();
     updateRenderRanges();
-    elements.scriptStats.textContent = wordCount(elements.script.value).toLocaleString() + " words · " + scenes.length + " sections";
+    elements.scriptStats.textContent = wordCount(elements.script.value).toLocaleString() + " words · " + scenes.length + " segments";
     elements.outroValue.textContent = elements.outro.value + " sec";
     elements.renderHint.textContent = elements.narration.src ? "Narration and selected visuals will be mixed in the browser." : "Add narration audio for a spoken video; a silent visual render is also available.";
-    if (elements.scope.value === "section" && scenes.length > 1) elements.renderHint.textContent += " Section timing is estimated from script length.";
+    if (elements.outputProfile.value !== "youtube-full" && scenes.length) elements.renderHint.textContent += " Segment timing is estimated from script length.";
     updateCaptionPanel();
     drawAt(renderRange.start);
   }
@@ -428,6 +516,7 @@
 
   function updateScript() {
     rebuildTimeline();
+    showMetadata();
     setStatus("Unsaved edits", "saving");
     window.clearTimeout(updateScript.saveTimer);
     updateScript.saveTimer = window.setTimeout(saveProject, 450);
@@ -471,8 +560,38 @@
     saveProject();
   }
 
+  function syncNarrationTitle(previousTitle) {
+    var title = elements.title.value.trim();
+    if (!title) return false;
+    var source = String(elements.script.value || "").replace(/\r\n?/g, "\n");
+    var lines = source.split("\n");
+    var firstIndex = lines.findIndex(function (line) { return line.trim(); });
+    if (firstIndex >= 0 && normalize(lines[firstIndex].trim()) === normalize(title)) return false;
+    if (firstIndex >= 0 && previousTitle && normalize(lines[firstIndex].trim()) === normalize(previousTitle.trim())) {
+      lines[firstIndex] = title;
+      elements.script.value = lines.join("\n");
+    } else {
+      elements.script.value = title + (source.trim() ? "\n\n" + source.trim() : "");
+    }
+    return true;
+  }
+
   function narrationText() {
-    return String(elements.script.value || "").split(/\n{2,}/).map(function (part) { return part.trim(); }).filter(function (part) { return part && !isHeading(part); }).join("\n\n");
+    var source = String(elements.script.value || "").replace(/\r\n?/g, "\n").split("\n");
+    var title = normalize(elements.title.value.trim());
+    var firstContentLine = true;
+    var output = [];
+    source.forEach(function (rawLine) {
+      var line = rawLine.trim();
+      if (!line) {
+        if (output.length && output[output.length - 1] !== "") output.push("");
+        return;
+      }
+      var isTitle = firstContentLine && title && normalize(line) === title;
+      firstContentLine = false;
+      if (isTitle || !isHeading(line)) output.push(line);
+    });
+    return output.join("\n").replace(/\n{3,}/g, "\n\n").trim();
   }
 
   function setTtsBusy(busy) {
@@ -487,6 +606,7 @@
 
   function generateKokoroNarration() {
     if (ttsBusy) return;
+    if (syncNarrationTitle()) updateScript();
     var text = narrationText();
     if (!text.trim()) {
       elements.ttsStatus.textContent = "Add narration text before generating speech.";
@@ -571,13 +691,58 @@
   function loadMusic(file) {
     if (musicUrl) URL.revokeObjectURL(musicUrl);
     musicUrl = file ? URL.createObjectURL(file) : "";
+    selectedMusicTrack = "";
+    musicSelectionMode = file ? "local" : "recommendation";
+    elements.musicLibrary.value = "";
     elements.music.pause(); elements.music.removeAttribute("src");
     if (file) {
       elements.music.src = musicUrl; elements.musicName.textContent = file.name; elements.music.load();
     } else {
-      elements.musicName.textContent = "Add a music track";
+      elements.musicName.textContent = "Choose a sermon to load its recommended track";
     }
     saveProject();
+  }
+
+  function loadRecommendedMusic(track, mode) {
+    if (musicUrl) { URL.revokeObjectURL(musicUrl); musicUrl = ""; }
+    selectedMusicTrack = String(track || "");
+    musicSelectionMode = mode || "recommendation";
+    elements.music.pause();
+    elements.music.removeAttribute("src");
+    elements.musicLibrary.value = "";
+    if (selectedMusicTrack) {
+      elements.music.src = "/api/music/music-20261207/tracks/" + encodeURIComponent(selectedMusicTrack);
+      elements.musicLibrary.value = selectedMusicTrack;
+      elements.musicName.textContent = "Recommended: " + selectedMusicTrack;
+      elements.music.load();
+    } else {
+      elements.musicName.textContent = selectedSermonNumber ? "Finding this sermon’s recommended track…" : "Choose a sermon to load its recommended track";
+    }
+    saveProject();
+  }
+
+  function applyRecommendedMusicForSermon() {
+    if (musicSelectionMode === "local") return;
+    if (musicSelectionMode === "library" && selectedMusicTrack) {
+      if (!elements.music.getAttribute("src")) loadRecommendedMusic(selectedMusicTrack, "library");
+      return;
+    }
+    if (!selectedSermonNumber) return;
+    var track = musicRecommendations[selectedSermonNumber];
+    if (!track) {
+      if (!selectedMusicTrack) elements.musicName.textContent = "No recommendation available for this sermon";
+      return;
+    }
+    if (selectedMusicTrack === track && elements.music.getAttribute("src")) return;
+    loadRecommendedMusic(track, "recommendation");
+  }
+
+  function populateMusicLibrary(tracks) {
+    musicTracks = Array.isArray(tracks) ? tracks : [];
+    elements.musicLibrary.innerHTML = '<option value="">Use sermon recommendation</option>' + musicTracks.map(function (track) {
+      return '<option value="' + escapeHtml(track) + '">' + escapeHtml(track.replace(/\.mp3$/i, "")) + '</option>';
+    }).join("");
+    if (musicSelectionMode === "library" && selectedMusicTrack) elements.musicLibrary.value = selectedMusicTrack;
   }
 
   function loadVisuals(files) {
@@ -596,6 +761,12 @@
   }
 
   function setProfile() {
+    var isFeature = elements.outputProfile.value === "youtube-full";
+    elements.scope.value = isFeature ? "full" : "section";
+    elements.scope.disabled = true;
+    elements.section.disabled = isFeature || !scenes.length;
+    elements.renderButton.textContent = isFeature ? "Render full feature" : "Render selected segment";
+    updateRenderRanges();
     canvasSize();
     drawAt(renderRange.start);
     updateProgressHint();
@@ -649,6 +820,8 @@
   function playPreview() {
     if (recorder) return;
     if (previewRunning) { stopPreview(); return; }
+    if (elements.narration.src || elements.music.src) ensureAudioGraph();
+    if (audioContext && audioContext.resume) audioContext.resume();
     previewRunning = true;
     previewOutro = false;
     previewOffset = previewRange.start;
@@ -706,8 +879,7 @@
 
   function makeMetadataText() {
     saveVisibleMetadata();
-    var key = elements.metadataProfile.value;
-    var meta = metadataByProfile[key] || {};
+    var meta = currentMetadata();
     var lines = [meta.title || elements.title.value, "", meta.description || ""];
     if (meta.hashtags && meta.hashtags.trim()) lines.push("", meta.hashtags.trim());
     return lines.join("\n").trim() + "\n";
@@ -717,17 +889,48 @@
     saveVisibleMetadata();
     var key = elements.metadataProfile.value;
     var profile = profiles[key];
-    var meta = metadataByProfile[key] || {};
+    var meta = currentMetadata();
+    var segmentIndex = selectedMetadataSegmentIndex();
+    var segment = key === "youtube-full" ? null : scenes[segmentIndex];
     return {
       platform: profile.label,
       title: meta.title || elements.title.value,
       description: meta.description || "",
       hashtags: meta.hashtags || "",
+      tags: String(meta.hashtags || "").split(/[\s,]+/).filter(Boolean),
       videoAspectRatio: profile.ratio === "portrait" ? "9:16" : "16:9",
-      cut: renderRange.index >= 0 ? "Section clip: " + scenes[renderRange.index].heading : "Full sermon",
-      durationSeconds: Math.round(renderDuration),
+      cut: segment ? "Segment: " + segment.heading : "Full length feature",
+      segmentNumber: segment ? segmentIndex + 1 : null,
+      segmentHeading: segment ? segment.heading : null,
+      durationSeconds: Math.round((segment ? segment.duration : scriptDuration) + Number(elements.outro.value || 0)),
       sermonNumber: selectedSermonNumber || null
     };
+  }
+
+  function downloadAllSegmentMetadata() {
+    var profileKey = elements.metadataProfile.value;
+    if (profileKey === "youtube-full") {
+      elements.segmentMetadataNote.textContent = "Choose a short-form platform to download per-segment details.";
+      return;
+    }
+    saveVisibleMetadata();
+    var profile = profiles[profileKey];
+    var segments = scenes.map(function (scene, index) {
+      var meta = metadataFor(profileKey, index);
+      return {
+        segmentNumber: index + 1,
+        heading: scene.heading,
+        title: meta.title || elements.title.value,
+        description: meta.description || "",
+        tags: String(meta.hashtags || "").split(/[\s,]+/).filter(Boolean),
+        hashtags: meta.hashtags || "",
+        durationSeconds: Math.round(scene.duration + Number(elements.outro.value || 0)),
+        videoAspectRatio: profile.ratio === "portrait" ? "9:16" : "16:9"
+      };
+    });
+    var info = { platform: profile.label, featureTitle: elements.title.value, sermonNumber: selectedSermonNumber || null, segments: segments };
+    saveProject();
+    downloadBlob(new Blob([JSON.stringify(info, null, 2)], { type: "application/json;charset=utf-8" }), "da-vinci-scriptures-" + slug(profile.label) + "-segments.json");
   }
 
   function stopRender() {
@@ -788,7 +991,7 @@
       var blob = new Blob(recorderChunks, { type: actualMime });
       var profile = profiles[elements.outputProfile.value];
       var number = selectedSermonNumber ? "-" + selectedSermonNumber : "";
-      var clipName = renderRange.index >= 0 ? "-" + slug(scenes[renderRange.index].heading) : "";
+      var clipName = renderRange.index >= 0 ? "-segment-" + String(renderRange.index + 1).padStart(2, "0") + "-" + slug(scenes[renderRange.index].heading) : "";
       var name = "da-vinci-scriptures" + number + "-" + slug(elements.title.value) + clipName + "-" + profile.filename + "-" + elements.resolution.value + "p." + extension;
       priorDownloadUrl = URL.createObjectURL(blob);
       elements.downloadVideo.href = priorDownloadUrl;
@@ -853,12 +1056,16 @@
     selectedSermonNumber = cachedProject.selectedSermonNumber || "";
     elements.title.value = cachedProject.title || "";
     elements.script.value = cachedProject.script || "";
+    if (syncNarrationTitle(cachedProject.title || "")) cachedProject.script = elements.script.value;
     elements.outputProfile.value = profiles[cachedProject.outputProfile] ? cachedProject.outputProfile : "youtube-full";
     elements.resolution.value = cachedProject.resolution === "720" ? "720" : "1080";
     elements.scope.value = cachedProject.scope === "section" ? "section" : "full";
     pendingSectionIndex = Math.max(0, Number(cachedProject.section) || 0);
+    elements.postSegment.value = String(Math.max(0, Number(cachedProject.metadataSegment) || 0));
     elements.metadataProfile.value = profiles[cachedProject.metadataProfile] ? cachedProject.metadataProfile : "youtube-full";
     metadataByProfile = cachedProject.metadataByProfile || {};
+    selectedMusicTrack = cachedProject.musicTrack || "";
+    musicSelectionMode = cachedProject.musicMode === "library" ? "library" : "recommendation";
     elements.captionsEnabled.checked = cachedProject.captions !== false;
     elements.outro.value = String(cachedProject.outro == null ? 10 : Math.max(0, Math.min(20, Number(cachedProject.outro))));
     elements.musicVolume.value = String(cachedProject.musicVolume == null ? 18 : Math.max(0, Math.min(50, Number(cachedProject.musicVolume))));
@@ -879,6 +1086,8 @@
     initializeDestinationState();
     canvasSize();
     rebuildTimeline();
+    setProfile();
+    showMetadata();
     saveProject();
   }
 
@@ -893,10 +1102,19 @@
     });
     elements.title.addEventListener("input", function () {
       var old = cachedProject.title || "";
-      profileKeys.forEach(function (key) { if (metadataByProfile[key] && (!metadataByProfile[key].title || metadataByProfile[key].title === old)) metadataByProfile[key].title = elements.title.value; });
+      profileKeys.forEach(function (key) {
+        var profileMeta = metadataByProfile[key];
+        if (!profileMeta) return;
+        if (!profileMeta.title || profileMeta.title === old) profileMeta.title = elements.title.value;
+        Object.keys(profileMeta.segments || {}).forEach(function (segmentKey) {
+          var segmentMeta = profileMeta.segments[segmentKey];
+          if (old && segmentMeta.title && segmentMeta.title.indexOf(old + " — ") === 0) segmentMeta.title = elements.title.value + segmentMeta.title.slice(old.length);
+        });
+      });
       if (elements.postTitle.value === old || !elements.postTitle.value) elements.postTitle.value = elements.title.value;
+      syncNarrationTitle(old);
       cachedProject.title = elements.title.value;
-      updateScript(); saveVisibleMetadata();
+      updateScript(); saveVisibleMetadata(); showMetadata();
     });
     elements.script.addEventListener("input", updateScript);
     $("#clear-script").addEventListener("click", function () { elements.script.value = ""; updateScript(); });
@@ -917,6 +1135,10 @@
     });
     elements.visualFiles.addEventListener("change", function () { loadVisuals(elements.visualFiles.files); });
     elements.musicFile.addEventListener("change", function () { loadMusic(elements.musicFile.files[0]); });
+    elements.musicLibrary.addEventListener("change", function () {
+      if (elements.musicLibrary.value) loadRecommendedMusic(elements.musicLibrary.value, "library");
+      else { loadRecommendedMusic("", "recommendation"); applyRecommendedMusicForSermon(); }
+    });
     elements.narration.addEventListener("loadedmetadata", rebuildTimeline);
     elements.musicVolume.addEventListener("input", function () {
       elements.musicVolumeValue.value = elements.musicVolume.value + "%";
@@ -924,14 +1146,33 @@
       if (musicGain) musicGain.gain.value = Number(elements.musicVolume.value) / 100;
       saveProject();
     });
-    elements.metadataProfile.addEventListener("change", function () { saveVisibleMetadata(lastMetadataProfile); showMetadata(); saveProject(); });
+    elements.metadataProfile.addEventListener("change", function () { saveVisibleMetadata(lastMetadataProfile, lastMetadataSegmentIndex); showMetadata(); saveProject(); });
     [elements.postTitle, elements.postDescription, elements.postHashtags].forEach(function (field) { field.addEventListener("input", function () { saveVisibleMetadata(); saveProject(); }); });
-    elements.outputProfile.addEventListener("change", function () { setProfile(); saveProject(); });
+    elements.outputProfile.addEventListener("change", function () {
+      saveVisibleMetadata(undefined, selectedMetadataSegmentIndex());
+      setProfile();
+      elements.metadataProfile.value = elements.outputProfile.value;
+      showMetadata();
+      saveProject();
+    });
     elements.resolution.addEventListener("change", function () { setProfile(); saveProject(); });
     elements.captionsEnabled.addEventListener("change", function () { drawAt(activeTime()); saveProject(); });
     elements.outro.addEventListener("input", function () { rebuildTimeline(); saveProject(); });
-    elements.scope.addEventListener("change", function () { if (previewRunning) stopPreview(); refreshSectionSelector(); updateRenderRanges(); rebuildTimeline(); saveProject(); });
-    elements.section.addEventListener("change", function () { if (previewRunning) stopPreview(); updateRenderRanges(); updateCaptionPanel(); drawAt(renderRange.start); saveProject(); });
+    elements.scope.addEventListener("change", function () { if (previewRunning) stopPreview(); setProfile(); rebuildTimeline(); saveProject(); });
+    elements.section.addEventListener("change", function () {
+      if (previewRunning) stopPreview();
+      if (elements.metadataProfile.value === elements.outputProfile.value && elements.outputProfile.value !== "youtube-full") {
+        saveVisibleMetadata(undefined, lastMetadataSegmentIndex);
+        elements.postSegment.value = elements.section.value;
+        showMetadata();
+      }
+      updateRenderRanges(); updateCaptionPanel(); drawAt(renderRange.start); saveProject();
+    });
+    elements.postSegment.addEventListener("change", function () {
+      saveVisibleMetadata(undefined, lastMetadataSegmentIndex);
+      if (elements.outputProfile.value === elements.metadataProfile.value && elements.outputProfile.value !== "youtube-full") elements.section.value = elements.postSegment.value;
+      showMetadata(); updateRenderRanges(); updateCaptionPanel(); drawAt(renderRange.start); saveProject();
+    });
     elements.previewPlay.addEventListener("click", playPreview);
     elements.narration.addEventListener("timeupdate", function () { if (!recorder && !previewRunning) drawAt(elements.narration.currentTime); });
     elements.narration.addEventListener("play", function () { elements.previewState.textContent = "PLAYING"; if (!recorder) { previewRunning = true; previewStart = performance.now(); previewOffset = elements.narration.currentTime; previewFrame = requestAnimationFrame(drawLoop); } });
@@ -945,7 +1186,7 @@
     $("#download-captions").addEventListener("click", function () {
       if (!cues.length) { elements.captionNote.textContent = "Add a script before downloading captions."; return; }
       var stem = slug(elements.title.value);
-      var clipName = renderRange.index >= 0 ? "-" + slug(scenes[renderRange.index].heading) : "";
+      var clipName = renderRange.index >= 0 ? "-segment-" + String(renderRange.index + 1).padStart(2, "0") + "-" + slug(scenes[renderRange.index].heading) : "";
       downloadBlob(new Blob([makeSrt()], { type: "text/plain;charset=utf-8" }), "da-vinci-scriptures" + (selectedSermonNumber ? "-" + selectedSermonNumber : "") + "-" + stem + clipName + ".srt");
     });
     $("#copy-metadata").addEventListener("click", function (event) {
@@ -962,6 +1203,7 @@
       var info = platformInfo();
       downloadBlob(new Blob([JSON.stringify(info, null, 2)], { type: "application/json;charset=utf-8" }), "da-vinci-scriptures-" + slug(info.platform) + "-details.json");
     });
+    elements.downloadSegmentMetadata.addEventListener("click", downloadAllSegmentMetadata);
   }
 
   coverImage.onload = function () { drawAt(activeTime()); };
@@ -980,10 +1222,15 @@
       var match = records.find(function (item) { return item.number === String(requested || selectedSermonNumber).padStart(4, "0"); });
       if (requested && match) setSelectedSermon(match);
       else if (selectedSermonNumber && match) elements.selectedSermon.textContent = "SERMON " + match.number + " · " + match.category + (match.version ? " · " + match.version : "");
+      if (match) applyRecommendedMusicForSermon();
       if (!requested && !selectedSermonNumber && records.length) {
         elements.sermonSearch.placeholder = "Search 500 sermons by number, title, or topic";
       }
       rebuildTimeline();
     })
     .catch(function () { elements.selectedSermon.textContent = "Sermon library unavailable. Paste a script below to continue."; });
+  fetch("/data/music-recommendations.json")
+    .then(function (response) { if (!response.ok) throw new Error("Music recommendations could not be loaded."); return response.json(); })
+    .then(function (data) { musicRecommendations = data && data.sermons && typeof data.sermons === "object" ? data.sermons : {}; populateMusicLibrary(data && data.tracks); applyRecommendedMusicForSermon(); })
+    .catch(function () { if (selectedSermonNumber) elements.musicName.textContent = "Music recommendations could not be loaded"; });
 }());

@@ -8,13 +8,18 @@
     {
       "binding": "KOKORO_MODELS",
       "bucket_name": "davinci-kokoro-models"
+    },
+    {
+      "binding": "BACKGROUND_MUSIC",
+      "bucket_name": "davinci-background-music"
     }
   ],
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
     "run_worker_first": [
-      "/api/kokoro/*"
+      "/api/kokoro/*",
+      "/api/music/*"
     ],
     "not_found_handling": "404-page"
   }

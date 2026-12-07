@@ -128,7 +128,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .tts-box .field-note a { color: #c2d7df; text-decoration: underline; text-underline-offset: 2px; }
 .optional { color: #7d95a3; font-size: 8px; font-weight: 400; }
 .field-note { margin: 6px 0 0; font-size: 8px; }
-.metadata-actions { margin-top: 11px; display: flex; gap: 7px; }
+.metadata-actions { margin-top: 11px; display: flex; flex-wrap: wrap; gap: 7px; }
+.metadata-actions .subtle-button { min-width: 0; }
+.subtle-button:disabled { opacity: .55; cursor: not-allowed; }
 .subtle-button { min-height: 33px; padding: 0 9px; border: 1px solid #45627a; border-radius: 6px; background: #142c40; color: #dce8ed; font-size: 9px; font-weight: 600; cursor: pointer; }
 .subtle-button:hover { border-color: #8fbdaf; color: #a6eddb; }
 .preview-panel { padding: 16px; }

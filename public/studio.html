@@ -47,13 +47,13 @@
             <label class="field-label" for="script-title">Video title</label>
             <input class="text-input" id="script-title" type="text" maxlength="120" placeholder="A thoughtful title for this video">
             <label class="field-label" for="script-text">Narration script</label>
-            <textarea class="script-editor" id="script-text" rows="13" placeholder="Paste or edit your narration. Use a short uppercase line to begin a new video section."></textarea>
-            <div class="script-footer"><span id="script-stats">0 words · 0 sections</span><button class="quiet-button" id="clear-script" type="button">Clear</button></div>
+            <textarea class="script-editor" id="script-text" rows="13" placeholder="The video title is placed first in narration. Add an ALL-CAPS line to begin each segment."></textarea>
+            <div class="script-footer"><span id="script-stats">0 words · 0 segments</span><button class="quiet-button" id="clear-script" type="button">Clear</button></div>
           </section>
 
           <section class="studio-panel" aria-labelledby="destinations-title">
             <div class="panel-heading"><span class="panel-number">02</span><div><p class="panel-kicker">CHOOSE OUTPUTS</p><h2 id="destinations-title">Destinations</h2></div></div>
-            <p class="panel-hint">The vertical cut fits all four short-form destinations. Choose one output profile at a time and render each profile you need.</p>
+            <p class="panel-hint">YouTube video renders the full feature. Shorts, Reels, and TikTok render one segment at a time, using each all-caps heading as a segment break.</p>
             <div class="destination-list">
               <label class="destination-row"><input type="checkbox" data-destination="youtube-full" checked><span class="destination-icon yt">Y</span><span><strong>YouTube video</strong><small>Landscape · 16:9</small></span></label>
               <label class="destination-row"><input type="checkbox" data-destination="youtube-shorts" checked><span class="destination-icon yt">Y</span><span><strong>YouTube Shorts</strong><small>Vertical · 9:16</small></span></label>
@@ -95,11 +95,13 @@
             <audio class="audio-player" id="narration-audio" controls preload="metadata" aria-label="Narration audio preview"></audio>
             <label class="upload-card" for="visual-files"><span class="upload-symbol">▧</span><span><strong>Scene visuals</strong><small id="visual-name">Add photos or illustrations for the video</small></span><span class="upload-cta">Add visuals</span></label>
             <input class="visually-hidden" id="visual-files" type="file" accept="image/*" multiple>
-            <label class="upload-card upload-card-small" for="music-file"><span class="upload-symbol">♫</span><span><strong>Background music <em>optional</em></strong><small id="music-name">Add a music track</small></span><span class="upload-cta">Choose</span></label>
+            <label class="upload-card upload-card-small" for="music-file"><span class="upload-symbol">♫</span><span><strong>Background music</strong><small id="music-name">Choose a sermon to load its recommended track</small></span><span class="upload-cta">Replace</span></label>
             <input class="visually-hidden" id="music-file" type="file" accept="audio/*">
-            <audio class="audio-player" id="music-audio" controls preload="metadata" aria-label="Background music preview"></audio>
+            <label class="field-label" for="music-library">Server music library</label>
+            <select class="text-input" id="music-library"><option value="">Use sermon recommendation</option></select>
+            <audio class="audio-player" id="music-audio" controls preload="metadata" loop aria-label="Background music preview"></audio>
             <label class="volume-row" for="music-volume">Music level <input id="music-volume" type="range" min="0" max="50" value="18"><output id="music-volume-value">18%</output></label>
-            <p class="private-note"><span aria-hidden="true">●</span> Your audio and images are processed in this browser and are not uploaded to the website.</p>
+            <p class="private-note"><span aria-hidden="true">●</span> Recommended music streams from the site. Your narration and image files stay in this browser.</p>
           </section>
 
           <section class="studio-panel" aria-labelledby="metadata-title">
@@ -108,14 +110,16 @@
             <select class="text-input" id="metadata-platform">
               <option value="youtube-full">YouTube video</option><option value="youtube-shorts">YouTube Shorts</option><option value="facebook-reels">Facebook Reels</option><option value="tiktok">TikTok</option><option value="instagram-reels">Instagram Reels</option>
             </select>
+            <label class="field-label" for="post-segment">Segment details for</label>
+            <select class="text-input" id="post-segment"><option value="0">Introduction</option></select>
             <label class="field-label" for="post-title">Post title</label>
-            <input class="text-input" id="post-title" type="text" maxlength="150" placeholder="Video title">
+            <input class="text-input" id="post-title" type="text" maxlength="150" placeholder="Video or segment title">
             <label class="field-label" for="post-description">Description</label>
             <textarea class="post-description" id="post-description" rows="4" placeholder="Add context or a short description for this platform."></textarea>
-            <label class="field-label" for="post-hashtags">Hashtags <span class="optional">optional</span></label>
+            <label class="field-label" for="post-hashtags">Tags / hashtags <span class="optional">editable</span></label>
             <input class="text-input" id="post-hashtags" type="text" placeholder="#BibleStudy #DaVinciScriptures">
-            <p class="field-note">Add tags you have approved. The studio does not invent hashtags.</p>
-            <div class="metadata-actions"><button class="subtle-button" id="copy-metadata" type="button">Copy post text</button><button class="subtle-button" id="download-metadata" type="button">Download details</button></div>
+            <p class="field-note" id="segment-metadata-note">Each short segment has its own title, description, and suggested tags. Edits save by segment and platform.</p>
+            <div class="metadata-actions"><button class="subtle-button" id="copy-metadata" type="button">Copy post text</button><button class="subtle-button" id="download-metadata" type="button">Download details</button><button class="subtle-button" id="download-segment-metadata" type="button">Download all segment details</button></div>
           </section>
         </aside>
 
@@ -132,8 +136,8 @@
             </div>
             <div class="clip-controls">
               <label for="render-scope">Cut</label>
-              <select id="render-scope"><option value="full">Full sermon</option><option value="section">Single section clip</option></select>
-              <label for="render-section">Section</label>
+              <select id="render-scope"><option value="full">Full length feature</option><option value="section">One segment</option></select>
+              <label for="render-section">Segment</label>
               <select id="render-section" disabled><option value="0">Introduction</option></select>
             </div>
             <div class="preview-stage" id="preview-stage"><canvas id="video-canvas" width="1920" height="1080" role="img" aria-label="Video composition preview"></canvas></div>
