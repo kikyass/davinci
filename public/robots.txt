@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://davinci.johnny13tl.workers.dev/sitemap.xml

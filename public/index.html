@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f2eee4">
+  <meta name="description" content="Explore 1,000 complete sermon texts from The Da Vinci Scriptures. Search biblical mysteries, everyday questions, relationships, work, and spiritual life.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="The Da Vinci Scriptures">
+  <meta property="og:description" content="A thousand questions. A deeper way to read. Explore the searchable collection of sermon texts.">
+  <meta property="og:image" content="/assets/sermon-0001-cover.webp">
+  <title>The Da Vinci Scriptures — A Reading Library</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="site-shell">
+    <header class="masthead">
+      <a class="brand" href="/" aria-label="The Da Vinci Scriptures home">
+        <span class="brand-mark" aria-hidden="true">DV</span>
+        <span class="brand-wordmark"><strong>The Da Vinci</strong><span>Scriptures</span></span>
+      </a>
+      <nav class="main-nav" aria-label="Main navigation">
+        <a href="#topics">Collections</a>
+        <a href="#collection">Sermon library</a>
+        <a href="#about">About</a>
+        <a class="nav-cta" href="#collection">Find a sermon <span aria-hidden="true">↗</span></a>
+      </nav>
+      <a class="mobile-cta" href="#collection" aria-label="Find a sermon">Explore <span aria-hidden="true">↗</span></a>
+    </header>
+
+    <main id="main">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="eyebrow-dot"></span> A SCRIPTURE-ROOTED READING LIBRARY</p>
+          <h1 id="hero-title">A thousand questions.<br><em>A deeper way to read.</em></h1>
+          <p class="hero-lede">Explore a collection of complete sermon texts on biblical mysteries, spiritual life, and the questions woven through everyday life.</p>
+          <div class="hero-actions">
+            <a class="button button-dark" href="#collection">Browse the library <span aria-hidden="true">↘</span></a>
+            <span class="hero-note"><span class="note-rule"></span> 1,000 SERMON TEXTS · 10 COLLECTIONS</span>
+          </div>
+          <div class="hero-footnote"><span>READ WITH CURIOSITY</span><span class="hero-footnote-star">✳</span><span>RETURN TO THE TEXT</span></div>
+        </div>
+        <figure class="featured-art">
+          <div class="art-frame">
+            <img src="/assets/sermon-0001-cover.webp" width="1920" height="1080" alt="Illustrated cover artwork for sermon 0001, What God Doesn't Want You to Know?" fetchpriority="high">
+            <span class="art-corner art-corner-one" aria-hidden="true"></span>
+            <span class="art-corner art-corner-two" aria-hidden="true"></span>
+          </div>
+          <figcaption class="featured-caption">
+            <span class="featured-index">FEATURED READING <b>№ 0001</b></span>
+            <span class="featured-title">What God Doesn’t Want You to Know?</span>
+            <span class="featured-arrow" aria-hidden="true">↗</span>
+          </figcaption>
+        </figure>
+        <div class="hero-index" aria-hidden="true"><span>THE DA VINCI SCRIPTURES</span><span>ARCHIVE / 0001—1000</span></div>
+      </section>
+
+      <section class="topics-section section-wrap" id="topics" aria-labelledby="topics-title">
+        <div class="section-heading">
+          <div><p class="eyebrow">TEN WAYS IN</p><h2 id="topics-title">Follow your curiosity.</h2></div>
+          <a class="text-link" href="#collection">View every sermon <span aria-hidden="true">↗</span></a>
+        </div>
+        <div class="topic-grid" id="topic-grid" aria-label="Browse by collection">
+          <div class="topic-loading">Opening the collections…</div>
+        </div>
+      </section>
+
+      <section class="library-section" id="collection" aria-labelledby="library-title">
+        <div class="library-inner">
+          <div class="library-heading">
+            <div><p class="eyebrow">THE COMPLETE COLLECTION</p><h2 id="library-title">Find a sermon.</h2></div>
+            <p class="library-intro">Search by title, topic, or a phrase from the text.</p>
+          </div>
+          <label class="search-box" for="search-input">
+            <span class="search-icon" aria-hidden="true">⌕</span>
+            <input id="search-input" type="search" placeholder="Try “wisdom”, “fear”, or “the garden of Eden”" autocomplete="off" aria-describedby="search-help">
+            <span class="search-shortcut" aria-hidden="true">⌘ K</span>
+          </label>
+          <div id="search-help" class="visually-hidden">Search all 1,000 sermon titles and texts.</div>
+          <div class="library-meta">
+            <p id="result-count" class="result-count" role="status" aria-live="polite">Loading the library…</p>
+            <button class="reset-filter" id="reset-filter" type="button" hidden>Clear filters <span aria-hidden="true">×</span></button>
+          </div>
+          <div class="sermon-grid" id="sermon-grid"></div>
+          <button class="load-more" id="load-more" type="button" hidden>Show more sermons <span aria-hidden="true">↓</span></button>
+        </div>
+      </section>
+
+      <section class="about-section section-wrap" id="about" aria-labelledby="about-title">
+        <div class="about-emblem" aria-hidden="true"><span>DV</span><i>✳</i></div>
+        <div class="about-copy">
+          <p class="eyebrow">ABOUT THE COLLECTION</p>
+          <h2 id="about-title">Big questions deserve thoughtful reading.</h2>
+          <p>The Da Vinci Scriptures brings together one thousand sermon texts across ten collections. Begin with a mystery, a verse, a hard season, or a question about ordinary life—then follow the reading wherever it leads.</p>
+          <a class="text-link" href="#collection">Open the reading library <span aria-hidden="true">↗</span></a>
+        </div>
+        <div class="about-stats">
+          <div><strong>1,000</strong><span>COMPLETE TEXTS</span></div>
+          <div><strong>10</strong><span>TOPIC COLLECTIONS</span></div>
+          <div><strong>01</strong><span>PLACE TO BEGIN</span></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <a class="footer-brand" href="/">THE DA VINCI SCRIPTURES</a>
+      <span>READ WITH CURIOSITY. RETURN TO THE TEXT.</span>
+      <a href="#main" class="back-top">Back to top ↑</a>
+    </footer>
+  </div>
+
+  <dialog class="reader-dialog" id="reader" aria-labelledby="reader-title">
+    <div class="reader-shell">
+      <div class="reader-topbar">
+        <a class="reader-brand" href="/" aria-label="The Da Vinci Scriptures home"><span class="brand-mark" aria-hidden="true">DV</span><span>THE DA VINCI SCRIPTURES</span></a>
+        <button class="icon-button" id="close-reader" type="button" aria-label="Close sermon">×</button>
+      </div>
+      <article class="reader-article" id="reader-article"></article>
+      <div class="reader-toolbar">
+        <button class="reader-action" id="previous-sermon" type="button">← Previous</button>
+        <div class="reader-tools">
+          <button class="reader-action" id="copy-link" type="button">Copy link</button>
+          <button class="reader-action reader-download" id="download-sermon" type="button">Download text ↓</button>
+        </div>
+        <button class="reader-action" id="next-sermon" type="button">Next →</button>
+      </div>
+    </div>
+  </dialog>
+</body>
+</html>
