@@ -1,0 +1,857 @@
+(function () {
+  "use strict";
+
+  var $ = function (selector) { return document.querySelector(selector); };
+  var $$ = function (selector) { return Array.prototype.slice.call(document.querySelectorAll(selector)); };
+  var elements = {
+    sermonSearch: $("#sermon-search"), sermonPicks: $("#sermon-picks"), selectedSermon: $("#selected-sermon"),
+    title: $("#script-title"), script: $("#script-text"), scriptStats: $("#script-stats"),
+    destinations: $$("[data-destination]"), destinationSummary: $("#destination-summary"),
+    narrationFile: $("#narration-file"), narrationName: $("#narration-name"), narration: $("#narration-audio"),
+    visualFiles: $("#visual-files"), visualName: $("#visual-name"), musicFile: $("#music-file"), musicName: $("#music-name"),
+    music: $("#music-audio"), musicVolume: $("#music-volume"), musicVolumeValue: $("#music-volume-value"),
+    metadataProfile: $("#metadata-platform"), postTitle: $("#post-title"), postDescription: $("#post-description"), postHashtags: $("#post-hashtags"),
+    outputProfile: $("#output-profile"), resolution: $("#output-resolution"), scope: $("#render-scope"), section: $("#render-section"), canvas: $("#video-canvas"),
+    stage: $("#preview-stage"), sceneReadout: $("#scene-readout"), timeReadout: $("#time-readout"),
+    captionsEnabled: $("#captions-enabled"), outro: $("#outro-seconds"), outroValue: $("#outro-value"),
+    renderButton: $("#render-video"), stopButton: $("#stop-render"), downloadVideo: $("#download-video"),
+    renderHint: $("#render-hint"), renderStatus: $("#render-progress"), renderLabel: $("#render-progress-label"),
+    renderTime: $("#render-progress-time"), renderBar: $("#render-progress-bar"), exportNote: $("#export-note"),
+    previewState: $("#preview-state"), previewPlay: $("#preview-play"), captionPreview: $("#caption-preview"),
+    captionNote: $("#caption-note"), saveState: $("#save-state")
+  };
+
+  var profiles = {
+    "youtube-full": { label: "YouTube video", ratio: "landscape", filename: "youtube-video" },
+    "youtube-shorts": { label: "YouTube Shorts", ratio: "portrait", filename: "youtube-shorts" },
+    "facebook-reels": { label: "Facebook Reels", ratio: "portrait", filename: "facebook-reels" },
+    "tiktok": { label: "TikTok", ratio: "portrait", filename: "tiktok" },
+    "instagram-reels": { label: "Instagram Reels", ratio: "portrait", filename: "instagram-reels" }
+  };
+  var profileKeys = Object.keys(profiles);
+  var records = [];
+  var selectedSermonNumber = "";
+  var pendingSectionIndex = null;
+  var metadataByProfile = {};
+  var lastMetadataProfile = "youtube-full";
+  var cachedProject = {};
+  var scenes = [];
+  var cues = [];
+  var scriptDuration = 30;
+  var videoDuration = 40;
+  var renderRange = { start: 0, end: 30 };
+  var renderContentDuration = 30;
+  var renderDuration = 40;
+  var previewRange = { start: 0, end: 30 };
+  var previewContentDuration = 30;
+  var previewDuration = 40;
+  var visualAssets = [];
+  var visualUrls = [];
+  var narrationUrl = "";
+  var musicUrl = "";
+  var coverImage = new Image();
+  var ctx = elements.canvas.getContext("2d");
+  var previewFrame = 0;
+  var previewStart = 0;
+  var previewOffset = 0;
+  var previewRunning = false;
+  var previewOutro = false;
+  var audioContext = null;
+  var audioDestination = null;
+  var narrationSource = null;
+  var narrationGain = null;
+  var musicSource = null;
+  var musicGain = null;
+  var recorder = null;
+  var recorderChunks = [];
+  var renderStartedAt = 0;
+  var renderTimer = 0;
+  var renderInterval = 0;
+  var priorDownloadUrl = "";
+
+  function escapeHtml(value) {
+    return String(value == null ? "" : value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+
+  function normalize(value) {
+    return String(value || "").toLocaleLowerCase("en").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  }
+
+  function wordCount(value) {
+    var text = String(value || "").trim();
+    return text ? text.split(/\s+/).length : 0;
+  }
+
+  function setStatus(message, state) {
+    elements.saveState.textContent = message;
+    elements.saveState.classList.toggle("saving", state === "saving");
+  }
+
+  function saveProject() {
+    var project = {
+      selectedSermonNumber: selectedSermonNumber,
+      title: elements.title.value,
+      script: elements.script.value,
+      outputProfile: elements.outputProfile.value,
+      resolution: elements.resolution.value,
+      scope: elements.scope.value,
+      section: elements.section.value,
+      metadataProfile: elements.metadataProfile.value,
+      metadataByProfile: metadataByProfile,
+      destinations: elements.destinations.filter(function (input) { return input.checked; }).map(function (input) { return input.dataset.destination; }),
+      captions: elements.captionsEnabled.checked,
+      outro: elements.outro.value,
+      musicVolume: elements.musicVolume.value
+    };
+    try {
+      localStorage.setItem("dvs-broadcast-project-v1", JSON.stringify(project));
+      setStatus("Saved in this browser", "saved");
+    } catch (error) {
+      setStatus("Could not save this draft", "error");
+    }
+  }
+
+  function restoreProject() {
+    try { return JSON.parse(localStorage.getItem("dvs-broadcast-project-v1") || "{}"); }
+    catch (error) { return {}; }
+  }
+
+  function currentMetadata() {
+    var key = elements.metadataProfile.value;
+    if (!metadataByProfile[key]) metadataByProfile[key] = { title: elements.title.value, description: "", hashtags: "" };
+    return metadataByProfile[key];
+  }
+
+  function saveVisibleMetadata(profileKey) {
+    metadataByProfile[profileKey || elements.metadataProfile.value] = {
+      title: elements.postTitle.value,
+      description: elements.postDescription.value,
+      hashtags: elements.postHashtags.value
+    };
+  }
+
+  function showMetadata() {
+    var meta = currentMetadata();
+    elements.postTitle.value = meta.title || elements.title.value;
+    elements.postDescription.value = meta.description || "";
+    elements.postHashtags.value = meta.hashtags || "";
+    lastMetadataProfile = elements.metadataProfile.value;
+  }
+
+  function defaultDescription(text) {
+    var paragraphs = String(text || "").split(/\n{2,}/).map(function (part) { return part.trim(); }).filter(Boolean);
+    var opening = paragraphs[0] || "";
+    return opening.length > 380 ? opening.slice(0, 377).replace(/\s+\S*$/, "") + "…" : opening;
+  }
+
+  function setSelectedSermon(sermon) {
+    selectedSermonNumber = sermon.number;
+    elements.title.value = sermon.title;
+    elements.script.value = sermon.text || "";
+    elements.selectedSermon.textContent = "SERMON " + sermon.number + " · " + sermon.category + (sermon.version ? " · " + sermon.version : "");
+    var description = defaultDescription(sermon.text);
+    metadataByProfile = {};
+    profileKeys.forEach(function (key) {
+      metadataByProfile[key] = { title: sermon.title, description: description, hashtags: "" };
+    });
+    elements.metadataProfile.value = "youtube-full";
+    lastMetadataProfile = "youtube-full";
+    showMetadata();
+    elements.sermonPicks.hidden = true;
+    elements.sermonSearch.value = "";
+    updateScript();
+    saveProject();
+  }
+
+  function renderSermonPicks() {
+    var query = normalize(elements.sermonSearch.value).trim();
+    if (!query) {
+      elements.sermonPicks.hidden = true;
+      elements.sermonPicks.innerHTML = "";
+      return;
+    }
+    var terms = query.split(/\s+/);
+    var found = records.filter(function (item) { return terms.every(function (term) { return item.searchText.indexOf(term) !== -1; }); }).slice(0, 9);
+    if (!found.length) {
+      elements.sermonPicks.innerHTML = '<div class="pick-empty">No sermons match that search.</div>';
+    } else {
+      elements.sermonPicks.innerHTML = found.map(function (item) {
+        return '<button class="sermon-pick" type="button" data-sermon="' + escapeHtml(item.number) + '"><span class="pick-number">№ ' + escapeHtml(item.number) + '</span><strong>' + escapeHtml(item.title) + '</strong><small>' + escapeHtml(item.category) + '</small></button>';
+      }).join("");
+    }
+    elements.sermonPicks.hidden = false;
+  }
+
+  function isHeading(text) {
+    var line = String(text || "").trim();
+    return line.length > 3 && line.length < 96 && line === line.toLocaleUpperCase("en") && /[A-Z]/.test(line) && !/[.!?]$/.test(line);
+  }
+
+  function splitTextSections(text) {
+    var paragraphs = String(text || "").split(/\n{2,}/).map(function (part) { return part.trim(); }).filter(Boolean);
+    var output = [];
+    var current = { heading: "Introduction", text: "" };
+    paragraphs.forEach(function (paragraph) {
+      if (isHeading(paragraph)) {
+        if (current.text.trim()) output.push(current);
+        current = { heading: paragraph, text: "" };
+      } else {
+        current.text += (current.text ? "\n\n" : "") + paragraph;
+      }
+    });
+    if (current.text.trim()) output.push(current);
+    if (!output.length) output.push({ heading: "The message", text: String(text || "").trim() });
+    return output;
+  }
+
+  function captionChunks(text) {
+    var sentences = String(text || "").replace(/\s+/g, " ").match(/[^.!?…]+[.!?…]+|[^.!?…]+$/g) || [];
+    var output = [];
+    sentences.forEach(function (sentence) {
+      var words = sentence.trim().split(/\s+/).filter(Boolean);
+      for (var i = 0; i < words.length; i += 12) {
+        output.push(words.slice(i, i + 12).join(" "));
+      }
+    });
+    return output;
+  }
+
+  function getNarrationDuration() {
+    if (elements.narration.src && Number.isFinite(elements.narration.duration) && elements.narration.duration > 0) return elements.narration.duration;
+    return Math.max(6, scenes.length * 5);
+  }
+
+  function refreshSectionSelector() {
+    var previous = pendingSectionIndex == null ? Number(elements.section.value || 0) : pendingSectionIndex;
+    elements.section.innerHTML = scenes.map(function (scene, index) {
+      return '<option value="' + index + '">' + escapeHtml(scene.heading || "Section " + (index + 1)) + '</option>';
+    }).join("") || '<option value="0">Introduction</option>';
+    elements.section.value = String(Math.min(previous, Math.max(0, scenes.length - 1)));
+    pendingSectionIndex = null;
+    elements.section.disabled = elements.scope.value !== "section" || scenes.length < 2;
+  }
+
+  function updateRenderRanges() {
+    var chosenIndex = Math.max(0, Math.min(Number(elements.section.value || 0), scenes.length - 1));
+    var chosenScene = scenes[chosenIndex] || { start: 0, end: scriptDuration };
+    renderRange = elements.scope.value === "section" && scenes.length > 1 ? { start: chosenScene.start, end: chosenScene.end, index: chosenIndex } : { start: 0, end: scriptDuration, index: -1 };
+    renderContentDuration = Math.max(.2, renderRange.end - renderRange.start);
+    renderDuration = renderContentDuration + Number(elements.outro.value || 0);
+    previewRange = renderRange;
+    previewContentDuration = renderContentDuration;
+    previewDuration = renderDuration;
+    videoDuration = scriptDuration + Number(elements.outro.value || 0);
+  }
+
+  function rebuildTimeline() {
+    scenes = splitTextSections(elements.script.value);
+    var totalWords = scenes.reduce(function (sum, scene) { return sum + Math.max(1, wordCount(scene.text)); }, 0);
+    scriptDuration = getNarrationDuration();
+    cues = [];
+    var cursor = 0;
+    scenes.forEach(function (scene, sceneIndex) {
+      scene.wordCount = Math.max(1, wordCount(scene.text));
+      scene.start = cursor;
+      scene.duration = scriptDuration * scene.wordCount / Math.max(1, totalWords);
+      scene.end = cursor + scene.duration;
+      var bits = captionChunks(scene.text || scene.heading);
+      if (!bits.length) bits = [scene.heading];
+      var sceneWords = bits.map(wordCount);
+      var totalSceneWords = sceneWords.reduce(function (sum, count) { return sum + Math.max(1, count); }, 0);
+      var cueCursor = scene.start;
+      bits.forEach(function (caption, index) {
+        var duration = scene.duration * Math.max(1, sceneWords[index]) / totalSceneWords;
+        cues.push({ start: cueCursor, end: cueCursor + duration, text: caption, scene: sceneIndex });
+        cueCursor += duration;
+      });
+      cursor += scene.duration;
+    });
+    refreshSectionSelector();
+    updateRenderRanges();
+    elements.scriptStats.textContent = wordCount(elements.script.value).toLocaleString() + " words · " + scenes.length + " sections";
+    elements.outroValue.textContent = elements.outro.value + " sec";
+    elements.renderHint.textContent = elements.narration.src ? "Narration and selected visuals will be mixed in the browser." : "Add narration audio for a spoken video; a silent visual render is also available.";
+    if (elements.scope.value === "section" && scenes.length > 1) elements.renderHint.textContent += " Section timing is estimated from script length.";
+    updateCaptionPanel();
+    drawAt(renderRange.start);
+  }
+
+  function activeScene(time) {
+    for (var i = 0; i < scenes.length; i++) if (time < scenes[i].end || i === scenes.length - 1) return scenes[i];
+    return scenes[scenes.length - 1] || { heading: elements.title.value || "The Da Vinci Scriptures", text: "", start: 0, end: videoDuration };
+  }
+
+  function activeCue(time) {
+    for (var i = 0; i < cues.length; i++) if (time >= cues[i].start && time < cues[i].end) return cues[i];
+    return cues[cues.length - 1] || { text: "", scene: 0 };
+  }
+
+  function formatTime(seconds) {
+    var safe = Math.max(0, Math.floor(Number(seconds) || 0));
+    var minutes = Math.floor(safe / 60);
+    var remainder = safe % 60;
+    return String(minutes).padStart(2, "0") + ":" + String(remainder).padStart(2, "0");
+  }
+
+  function wrapText(context, text, maxWidth, maxLines) {
+    var words = String(text || "").split(/\s+/).filter(Boolean);
+    var lines = [];
+    var line = "";
+    words.forEach(function (word) {
+      var test = line ? line + " " + word : word;
+      if (line && context.measureText(test).width > maxWidth) { lines.push(line); line = word; }
+      else line = test;
+    });
+    if (line) lines.push(line);
+    if (lines.length > maxLines) {
+      lines = lines.slice(0, maxLines);
+      var last = lines[maxLines - 1];
+      while (last.length > 4 && context.measureText(last + "…").width > maxWidth) last = last.slice(0, -1);
+      lines[maxLines - 1] = last.replace(/\s+$/, "") + "…";
+    }
+    return lines;
+  }
+
+  function drawImageCover(image, width, height) {
+    if (!image || !image.complete || !image.naturalWidth) return;
+    var scale = Math.max(width / image.naturalWidth, height / image.naturalHeight);
+    var drawWidth = image.naturalWidth * scale;
+    var drawHeight = image.naturalHeight * scale;
+    ctx.drawImage(image, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
+  }
+
+  function canvasSize() {
+    var short = Number(elements.resolution.value) || 1080;
+    var portrait = profiles[elements.outputProfile.value].ratio === "portrait";
+    elements.canvas.width = portrait ? short : Math.round(short * 16 / 9);
+    elements.canvas.height = portrait ? Math.round(short * 16 / 9) : short;
+    elements.canvas.style.aspectRatio = portrait ? "9 / 16" : "16 / 9";
+    elements.stage.classList.toggle("vertical", portrait);
+    elements.canvas.setAttribute("aria-label", profiles[elements.outputProfile.value].label + " composition preview");
+  }
+
+  function drawAt(time, options) {
+    options = options || {};
+    var width = elements.canvas.width;
+    var height = elements.canvas.height;
+    var portrait = height > width;
+    var sceneTime = options.isOutro && options.range ? Math.max(options.range.start, options.range.end - .01) : Math.min(time, scriptDuration);
+    var scene = activeScene(sceneTime);
+    var cue = activeCue(sceneTime);
+    var sceneIndex = Math.max(0, scenes.indexOf(scene));
+    var visual = visualAssets.length ? visualAssets[sceneIndex % visualAssets.length] : coverImage;
+    var shortSide = Math.min(width, height);
+    var isOutro = (options.isOutro === true || time >= scriptDuration) && Number(elements.outro.value) > 0;
+    ctx.clearRect(0, 0, width, height);
+    var background = ctx.createLinearGradient(0, 0, width, height);
+    background.addColorStop(0, "#142c3b"); background.addColorStop(.54, "#0b1925"); background.addColorStop(1, "#233629");
+    ctx.fillStyle = background; ctx.fillRect(0, 0, width, height);
+    if (visual && !isOutro) drawImageCover(visual, width, height);
+    var veil = ctx.createLinearGradient(0, 0, 0, height);
+    veil.addColorStop(0, "rgba(5,12,18,.48)"); veil.addColorStop(.42, "rgba(5,12,18,.24)"); veil.addColorStop(1, "rgba(5,12,18,.91)");
+    ctx.fillStyle = veil; ctx.fillRect(0, 0, width, height);
+    ctx.strokeStyle = "rgba(233,197,130,.68)"; ctx.lineWidth = Math.max(2, shortSide * .003);
+    ctx.strokeRect(shortSide * .055, shortSide * .055, width - shortSide * .11, height - shortSide * .11);
+    var margin = shortSide * (portrait ? .12 : .10);
+    ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = "#f0c977"; ctx.font = "700 " + Math.round(shortSide * .027) + "px Arial, sans-serif";
+    ctx.fillText("THE DA VINCI SCRIPTURES", margin, margin + shortSide * .025);
+    ctx.fillStyle = "rgba(244,238,225,.74)"; ctx.font = "600 " + Math.round(shortSide * .017) + "px Arial, sans-serif";
+    ctx.textAlign = "right"; ctx.fillText(selectedSermonNumber ? "SERMON " + selectedSermonNumber : "BROADCAST STUDIO", width - margin, margin + shortSide * .022);
+    var headline = isOutro ? "Continue the conversation." : (scene.heading === "Introduction" ? (elements.title.value || "A deeper way to read") : scene.heading);
+    var titleFont = Math.round(shortSide * (portrait ? .078 : .068));
+    ctx.textAlign = "left"; ctx.fillStyle = "#fff8e9"; ctx.font = "600 " + titleFont + "px Georgia, serif";
+    ctx.shadowColor = "rgba(0,0,0,.42)"; ctx.shadowBlur = shortSide * .018;
+    var titleLines = wrapText(ctx, headline, width - margin * 2, portrait ? 4 : 3);
+    var titleY = isOutro ? height * .48 : (portrait ? height * .37 : height * .40);
+    titleLines.forEach(function (line, index) { ctx.fillText(line, margin, titleY + index * titleFont * 1.12); });
+    ctx.shadowBlur = 0;
+    if (isOutro) {
+      ctx.fillStyle = "#e4c27f"; ctx.font = "600 " + Math.round(shortSide * .027) + "px Arial, sans-serif";
+      ctx.fillText(elements.title.value || "Read the full sermon in the library", margin, titleY + titleLines.length * titleFont * 1.35);
+    } else if (elements.captionsEnabled.checked && cue.text) {
+      var captionFont = Math.round(shortSide * (portrait ? .043 : .038));
+      ctx.font = "600 " + captionFont + "px Arial, sans-serif";
+      var captionLines = wrapText(ctx, cue.text, width - margin * 2.4, 3);
+      var lineHeight = captionFont * 1.35;
+      var boxHeight = captionLines.length * lineHeight + shortSide * .055;
+      var boxY = height - margin * .84 - boxHeight;
+      ctx.fillStyle = "rgba(3,10,16,.76)";
+      ctx.fillRect(margin * .72, boxY, width - margin * 1.44, boxHeight);
+      ctx.fillStyle = "#fffdf7"; ctx.font = "600 " + captionFont + "px Arial, sans-serif";
+      captionLines.forEach(function (line, index) { ctx.fillText(line, margin, boxY + shortSide * .042 + (index + 1) * lineHeight); });
+    }
+    ctx.fillStyle = "rgba(240,201,119,.86)";
+    var shownTime = Number.isFinite(options.relativeTime) ? options.relativeTime : (renderRange.index >= 0 ? Math.max(0, time - renderRange.start) : time);
+    var shownDuration = Number.isFinite(options.duration) ? options.duration : (renderRange.index >= 0 ? renderDuration : videoDuration);
+    ctx.fillRect(margin, height - margin * .42, (width - margin * 2) * Math.min(1, Math.max(0, shownTime / Math.max(1, shownDuration))), Math.max(3, shortSide * .004));
+    var displayScene = isOutro ? "OUTRO" : scene.heading;
+    elements.sceneReadout.textContent = displayScene + " · " + Math.max(0, sceneIndex + 1) + " / " + Math.max(1, scenes.length);
+    elements.timeReadout.textContent = formatTime(shownTime) + " / " + formatTime(shownDuration);
+  }
+
+  function drawLoop() {
+    if (!previewRunning && !recorder) return;
+    if (recorder) {
+      var renderElapsed = Math.max(0, (performance.now() - renderStartedAt) / 1000);
+      var renderContentElapsed = Math.min(renderElapsed, renderContentDuration);
+      var renderTime = renderRange.start + renderContentElapsed;
+      if (renderElapsed >= renderContentDuration && elements.narration.src && !elements.narration.paused) {
+        previewOutro = true;
+        elements.narration.pause();
+      }
+      drawAt(renderTime, { isOutro: renderElapsed >= renderContentDuration, relativeTime: Math.min(renderElapsed, renderDuration), duration: renderDuration, range: renderRange });
+      if (renderElapsed >= renderDuration) { stopRender(); return; }
+    } else {
+      var previewElapsed = Math.max(0, (performance.now() - previewStart) / 1000);
+      var previewContentElapsed = Math.min(previewElapsed, previewContentDuration);
+      var previewTime = previewRange.start + previewContentElapsed;
+      if (previewElapsed >= previewContentDuration && elements.narration.src && !elements.narration.paused) {
+        previewOutro = true;
+        elements.narration.pause();
+      }
+      drawAt(previewTime, { isOutro: previewElapsed >= previewContentDuration, relativeTime: Math.min(previewElapsed, previewDuration), duration: previewDuration, range: previewRange });
+      if (previewRunning && previewElapsed >= previewDuration) { stopPreview(); return; }
+    }
+    previewFrame = requestAnimationFrame(drawLoop);
+  }
+
+  function updateScript() {
+    rebuildTimeline();
+    setStatus("Unsaved edits", "saving");
+    window.clearTimeout(updateScript.saveTimer);
+    updateScript.saveTimer = window.setTimeout(saveProject, 450);
+  }
+
+  function updateCaptionPanel() {
+    var visible = cues.filter(function (cue) { return cue.end > renderRange.start && cue.start < renderRange.end; });
+    var top = visible.slice(0, 4).map(function (cue) {
+      return '<div><span>' + formatTime(Math.max(0, cue.start - renderRange.start)) + '</span>' + escapeHtml(cue.text) + '</div>';
+    }).join("");
+    elements.captionPreview.innerHTML = top || "Select a script to create a caption timeline.";
+    elements.captionNote.textContent = elements.narration.src
+      ? "Draft cues are timed across the narration using script length. Review the SRT against the finished voice track."
+      : "Without narration audio, cue timing is a visual draft. Review the SRT before publishing.";
+  }
+
+  function updateDestinations() {
+    var active = elements.destinations.filter(function (input) { return input.checked; });
+    var ratios = {};
+    active.forEach(function (input) { ratios[profiles[input.dataset.destination].ratio] = true; });
+    var count = Object.keys(ratios).length;
+    elements.destinationSummary.textContent = active.length + " destinations selected · " + count + " video format" + (count === 1 ? "" : "s");
+    saveProject();
+  }
+
+  function loadNarration(file) {
+    if (narrationUrl) URL.revokeObjectURL(narrationUrl);
+    narrationUrl = file ? URL.createObjectURL(file) : "";
+    elements.narration.pause();
+    elements.narration.removeAttribute("src");
+    if (file) {
+      elements.narration.src = narrationUrl;
+      elements.narrationName.textContent = file.name;
+      elements.narration.load();
+    } else {
+      elements.narrationName.textContent = "Choose WAV, MP3, M4A, or another browser audio file";
+    }
+    rebuildTimeline();
+    saveProject();
+  }
+
+  function loadMusic(file) {
+    if (musicUrl) URL.revokeObjectURL(musicUrl);
+    musicUrl = file ? URL.createObjectURL(file) : "";
+    elements.music.pause(); elements.music.removeAttribute("src");
+    if (file) {
+      elements.music.src = musicUrl; elements.musicName.textContent = file.name; elements.music.load();
+    } else {
+      elements.musicName.textContent = "Add a music track";
+    }
+    saveProject();
+  }
+
+  function loadVisuals(files) {
+    visualUrls.forEach(function (url) { URL.revokeObjectURL(url); });
+    visualUrls = []; visualAssets = [];
+    Array.prototype.forEach.call(files || [], function (file) {
+      if (!file.type || !file.type.startsWith("image/")) return;
+      var url = URL.createObjectURL(file);
+      var image = new Image();
+      image.onload = function () { drawAt(0); };
+      image.src = url;
+      visualUrls.push(url); visualAssets.push(image);
+    });
+    elements.visualName.textContent = visualAssets.length ? visualAssets.length + " visual" + (visualAssets.length === 1 ? " selected" : "s selected") + " · assigned in sequence" : "Add photos or illustrations for the video";
+    drawAt(0);
+  }
+
+  function setProfile() {
+    canvasSize();
+    drawAt(renderRange.start);
+    updateProgressHint();
+  }
+
+  function updateProgressHint() {
+    var profile = profiles[elements.outputProfile.value];
+    var mime = preferredMimeType();
+    var type = mime && mime.indexOf("mp4") !== -1 ? "MP4" : "WebM";
+    elements.exportNote.textContent = profile.label + " · " + (profile.ratio === "portrait" ? "9:16 vertical" : "16:9 landscape") + " · " + elements.resolution.value + "p · browser export: " + type + ". Files are rendered locally; upload them through each platform’s own app or website.";
+  }
+
+  function preferredMimeType() {
+    if (!window.MediaRecorder || !MediaRecorder.isTypeSupported) return "";
+    var candidates = ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
+    for (var i = 0; i < candidates.length; i++) if (MediaRecorder.isTypeSupported(candidates[i])) return candidates[i];
+    return "";
+  }
+
+  function ensureAudioGraph() {
+    var AudioContextType = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextType) return null;
+    if (!audioContext) {
+      audioContext = new AudioContextType();
+      audioDestination = audioContext.createMediaStreamDestination();
+    }
+    if (elements.narration.src && !narrationSource) {
+      narrationSource = audioContext.createMediaElementSource(elements.narration);
+      narrationGain = audioContext.createGain();
+      narrationSource.connect(narrationGain);
+      narrationGain.connect(audioDestination);
+      narrationGain.connect(audioContext.destination);
+    }
+    if (elements.music.src && !musicSource) {
+      musicSource = audioContext.createMediaElementSource(elements.music);
+      musicGain = audioContext.createGain();
+      musicSource.connect(musicGain);
+      musicGain.connect(audioDestination);
+      musicGain.connect(audioContext.destination);
+    }
+    if (musicGain) musicGain.gain.value = Number(elements.musicVolume.value) / 100;
+    return audioDestination;
+  }
+
+  function activeTime() {
+    if (elements.narration.src && !elements.narration.paused) return elements.narration.currentTime;
+    if (previewRunning || recorder) return previewOffset + (performance.now() - previewStart) / 1000;
+    return previewOffset;
+  }
+
+  function playPreview() {
+    if (recorder) return;
+    if (previewRunning) { stopPreview(); return; }
+    previewRunning = true;
+    previewOutro = false;
+    previewOffset = previewRange.start;
+    previewStart = performance.now();
+    elements.previewPlay.textContent = "Ⅱ Pause preview";
+    elements.previewState.textContent = "PREVIEW";
+    if (elements.narration.src) {
+      elements.narration.currentTime = previewRange.start;
+      elements.narration.play().catch(function () { drawLoop(); });
+    }
+    if (elements.music.src) { elements.music.currentTime = 0; elements.music.play().catch(function () {}); }
+    cancelAnimationFrame(previewFrame);
+    previewFrame = requestAnimationFrame(drawLoop);
+  }
+
+  function stopPreview() {
+    previewRunning = false;
+    previewOutro = false;
+    cancelAnimationFrame(previewFrame);
+    elements.narration.pause(); elements.music.pause();
+    previewOffset = previewRange.start;
+    elements.previewPlay.textContent = "▶ Preview";
+    elements.previewState.textContent = "READY";
+    drawAt(previewOffset);
+  }
+
+  function timeToSrt(seconds) {
+    var ms = Math.max(0, Math.round(seconds * 1000));
+    var hours = Math.floor(ms / 3600000); ms %= 3600000;
+    var minutes = Math.floor(ms / 60000); ms %= 60000;
+    var secs = Math.floor(ms / 1000); ms %= 1000;
+    function pad(value, size) { return String(value).padStart(size, "0"); }
+    return pad(hours, 2) + ":" + pad(minutes, 2) + ":" + pad(secs, 2) + "," + pad(ms, 3);
+  }
+
+  function makeSrt() {
+    var selected = cues.filter(function (cue) { return cue.end > renderRange.start && cue.start < renderRange.end; });
+    return selected.map(function (cue, index) {
+      var start = Math.max(0, cue.start - renderRange.start);
+      var end = Math.min(renderRange.end, cue.end) - renderRange.start;
+      end = Math.max(start + .2, end);
+      return (index + 1) + "\n" + timeToSrt(start) + " --> " + timeToSrt(end) + "\n" + cue.text;
+    }).join("\n\n") + "\n";
+  }
+
+  function downloadBlob(blob, filename) {
+    var url = URL.createObjectURL(blob);
+    var link = document.createElement("a");
+    link.href = url; link.download = filename;
+    document.body.appendChild(link); link.click(); link.remove();
+    window.setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+  }
+
+  function slug(text) { return normalize(text).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 70) || "scripture-video"; }
+
+  function makeMetadataText() {
+    saveVisibleMetadata();
+    var key = elements.metadataProfile.value;
+    var meta = metadataByProfile[key] || {};
+    var lines = [meta.title || elements.title.value, "", meta.description || ""];
+    if (meta.hashtags && meta.hashtags.trim()) lines.push("", meta.hashtags.trim());
+    return lines.join("\n").trim() + "\n";
+  }
+
+  function platformInfo() {
+    saveVisibleMetadata();
+    var key = elements.metadataProfile.value;
+    var profile = profiles[key];
+    var meta = metadataByProfile[key] || {};
+    return {
+      platform: profile.label,
+      title: meta.title || elements.title.value,
+      description: meta.description || "",
+      hashtags: meta.hashtags || "",
+      videoAspectRatio: profile.ratio === "portrait" ? "9:16" : "16:9",
+      cut: renderRange.index >= 0 ? "Section clip: " + scenes[renderRange.index].heading : "Full sermon",
+      durationSeconds: Math.round(renderDuration),
+      sermonNumber: selectedSermonNumber || null
+    };
+  }
+
+  function stopRender() {
+    if (renderTimer) window.clearTimeout(renderTimer);
+    if (renderInterval) window.clearInterval(renderInterval);
+    renderTimer = 0; renderInterval = 0;
+    elements.narration.pause(); elements.music.pause();
+    if (recorder && recorder.state !== "inactive") recorder.stop();
+  }
+
+  function renderVideo() {
+    if (!window.MediaRecorder || !elements.canvas.captureStream) {
+      elements.renderHint.textContent = "This browser does not support local video rendering.";
+      return;
+    }
+    if (recorder) return;
+    if (!scenes.length || !elements.script.value.trim()) {
+      elements.renderHint.textContent = "Choose a sermon or enter a script before rendering.";
+      elements.script.focus();
+      return;
+    }
+    if (priorDownloadUrl) { URL.revokeObjectURL(priorDownloadUrl); priorDownloadUrl = ""; }
+    elements.downloadVideo.hidden = true;
+    elements.renderStatus.hidden = false;
+    elements.renderButton.disabled = true;
+    elements.stopButton.hidden = false;
+    elements.outputProfile.disabled = true;
+    elements.resolution.disabled = true;
+    elements.previewState.textContent = "RENDERING";
+    elements.previewState.parentElement.classList.add("busy");
+    elements.renderLabel.textContent = "Preparing local composition…";
+    elements.renderBar.value = 0;
+    var mime = preferredMimeType();
+    var stream = elements.canvas.captureStream(30);
+    var destination = ensureAudioGraph();
+    if (destination) {
+      destination.stream.getAudioTracks().forEach(function (track) { stream.addTrack(track); });
+    }
+    try {
+      recorder = new MediaRecorder(stream, Object.assign({ videoBitsPerSecond: Number(elements.resolution.value) >= 1080 ? 8000000 : 5000000 }, mime ? { mimeType: mime } : {}));
+    } catch (error) {
+      recorder = null;
+      stream.getTracks().forEach(function (track) { track.stop(); });
+      elements.renderHint.textContent = "The browser could not start a local video recording.";
+      resetRenderControls();
+      return;
+    }
+    recorderChunks = [];
+    recorder.ondataavailable = function (event) { if (event.data && event.data.size) recorderChunks.push(event.data); };
+    recorder.onerror = function () {
+      elements.renderHint.textContent = "The local recording stopped because the browser reported an error.";
+      stopRender();
+    };
+    recorder.onstop = function () {
+      cancelAnimationFrame(previewFrame);
+      var actualMime = recorder && recorder.mimeType ? recorder.mimeType : (mime || "video/webm");
+      var extension = actualMime.indexOf("mp4") !== -1 ? "mp4" : "webm";
+      var blob = new Blob(recorderChunks, { type: actualMime });
+      var profile = profiles[elements.outputProfile.value];
+      var number = selectedSermonNumber ? "-" + selectedSermonNumber : "";
+      var clipName = renderRange.index >= 0 ? "-" + slug(scenes[renderRange.index].heading) : "";
+      var name = "da-vinci-scriptures" + number + "-" + slug(elements.title.value) + clipName + "-" + profile.filename + "-" + elements.resolution.value + "p." + extension;
+      priorDownloadUrl = URL.createObjectURL(blob);
+      elements.downloadVideo.href = priorDownloadUrl;
+      elements.downloadVideo.download = name;
+      elements.downloadVideo.hidden = false;
+      elements.renderLabel.textContent = "Render ready · " + (blob.size / 1048576).toFixed(1) + " MB · " + extension.toUpperCase();
+      elements.renderTime.textContent = name;
+      elements.renderHint.textContent = "Video is ready on this device. Use the selected output profile when uploading.";
+      stream.getTracks().forEach(function (track) { track.stop(); });
+      recorder = null;
+      resetRenderControls();
+      drawAt(renderRange.start);
+    };
+    try {
+      if (audioContext && audioContext.resume) audioContext.resume();
+      recorder.start(1000);
+      renderStartedAt = performance.now(); previewStart = renderStartedAt; previewOffset = renderRange.start;
+      elements.renderLabel.textContent = "Recording the composition in this browser…";
+      if (elements.narration.src) { elements.narration.currentTime = renderRange.start; elements.narration.play().catch(function () {}); }
+      if (elements.music.src) { elements.music.currentTime = 0; elements.music.play().catch(function () {}); }
+      previewRunning = false;
+      cancelAnimationFrame(previewFrame);
+      previewFrame = requestAnimationFrame(drawLoop);
+      var totalMs = Math.max(1000, renderDuration * 1000);
+      renderTimer = window.setTimeout(stopRender, totalMs + 350);
+      renderInterval = window.setInterval(function () {
+        var elapsed = Math.min(renderDuration, (performance.now() - renderStartedAt) / 1000);
+        var pct = Math.min(99, Math.floor(elapsed / Math.max(1, renderDuration) * 100));
+        elements.renderBar.value = pct;
+        elements.renderTime.textContent = formatTime(elapsed) + " / " + formatTime(renderDuration);
+      }, 250);
+    } catch (error) {
+      elements.renderHint.textContent = "The browser could not start recording. Try another output format or lower the resolution.";
+      stopRender();
+      recorder = null;
+      cancelAnimationFrame(previewFrame);
+      resetRenderControls();
+    }
+  }
+
+  function resetRenderControls() {
+    if (renderTimer) window.clearTimeout(renderTimer);
+    if (renderInterval) window.clearInterval(renderInterval);
+    renderTimer = 0; renderInterval = 0;
+    elements.renderButton.disabled = false;
+    elements.stopButton.hidden = true;
+    elements.outputProfile.disabled = false;
+    elements.resolution.disabled = false;
+    elements.previewState.textContent = "READY";
+    elements.previewState.parentElement.classList.remove("busy");
+    elements.renderBar.value = 100;
+  }
+
+  function initializeDestinationState() {
+    var selected = Array.isArray(cachedProject.destinations) ? cachedProject.destinations : profileKeys;
+    elements.destinations.forEach(function (input) { input.checked = selected.indexOf(input.dataset.destination) !== -1; });
+    updateDestinations();
+  }
+
+  function initializeProject() {
+    cachedProject = restoreProject();
+    selectedSermonNumber = cachedProject.selectedSermonNumber || "";
+    elements.title.value = cachedProject.title || "";
+    elements.script.value = cachedProject.script || "";
+    elements.outputProfile.value = profiles[cachedProject.outputProfile] ? cachedProject.outputProfile : "youtube-full";
+    elements.resolution.value = cachedProject.resolution === "720" ? "720" : "1080";
+    elements.scope.value = cachedProject.scope === "section" ? "section" : "full";
+    pendingSectionIndex = Math.max(0, Number(cachedProject.section) || 0);
+    elements.metadataProfile.value = profiles[cachedProject.metadataProfile] ? cachedProject.metadataProfile : "youtube-full";
+    metadataByProfile = cachedProject.metadataByProfile || {};
+    elements.captionsEnabled.checked = cachedProject.captions !== false;
+    elements.outro.value = String(cachedProject.outro == null ? 10 : Math.max(0, Math.min(20, Number(cachedProject.outro))));
+    elements.musicVolume.value = String(cachedProject.musicVolume == null ? 18 : Math.max(0, Math.min(50, Number(cachedProject.musicVolume))));
+    elements.musicVolumeValue.value = elements.musicVolume.value + "%";
+    elements.musicVolumeValue.textContent = elements.musicVolume.value + "%";
+    lastMetadataProfile = elements.metadataProfile.value;
+    showMetadata();
+    initializeDestinationState();
+    canvasSize();
+    rebuildTimeline();
+    saveProject();
+  }
+
+  function bindEvents() {
+    elements.sermonSearch.addEventListener("input", renderSermonPicks);
+    $("#clear-sermon-search").addEventListener("click", function () { elements.sermonSearch.value = ""; renderSermonPicks(); elements.sermonSearch.focus(); });
+    elements.sermonPicks.addEventListener("click", function (event) {
+      var button = event.target.closest("[data-sermon]");
+      if (!button) return;
+      var sermon = records.find(function (item) { return item.number === button.dataset.sermon; });
+      if (sermon) setSelectedSermon(sermon);
+    });
+    elements.title.addEventListener("input", function () {
+      var old = cachedProject.title || "";
+      profileKeys.forEach(function (key) { if (metadataByProfile[key] && (!metadataByProfile[key].title || metadataByProfile[key].title === old)) metadataByProfile[key].title = elements.title.value; });
+      if (elements.postTitle.value === old || !elements.postTitle.value) elements.postTitle.value = elements.title.value;
+      cachedProject.title = elements.title.value;
+      updateScript(); saveVisibleMetadata();
+    });
+    elements.script.addEventListener("input", updateScript);
+    $("#clear-script").addEventListener("click", function () { elements.script.value = ""; updateScript(); });
+    elements.destinations.forEach(function (input) { input.addEventListener("change", updateDestinations); });
+    elements.narrationFile.addEventListener("change", function () { loadNarration(elements.narrationFile.files[0]); });
+    elements.visualFiles.addEventListener("change", function () { loadVisuals(elements.visualFiles.files); });
+    elements.musicFile.addEventListener("change", function () { loadMusic(elements.musicFile.files[0]); });
+    elements.narration.addEventListener("loadedmetadata", rebuildTimeline);
+    elements.musicVolume.addEventListener("input", function () {
+      elements.musicVolumeValue.value = elements.musicVolume.value + "%";
+      elements.musicVolumeValue.textContent = elements.musicVolume.value + "%";
+      if (musicGain) musicGain.gain.value = Number(elements.musicVolume.value) / 100;
+      saveProject();
+    });
+    elements.metadataProfile.addEventListener("change", function () { saveVisibleMetadata(lastMetadataProfile); showMetadata(); saveProject(); });
+    [elements.postTitle, elements.postDescription, elements.postHashtags].forEach(function (field) { field.addEventListener("input", function () { saveVisibleMetadata(); saveProject(); }); });
+    elements.outputProfile.addEventListener("change", function () { setProfile(); saveProject(); });
+    elements.resolution.addEventListener("change", function () { setProfile(); saveProject(); });
+    elements.captionsEnabled.addEventListener("change", function () { drawAt(activeTime()); saveProject(); });
+    elements.outro.addEventListener("input", function () { rebuildTimeline(); saveProject(); });
+    elements.scope.addEventListener("change", function () { if (previewRunning) stopPreview(); refreshSectionSelector(); updateRenderRanges(); rebuildTimeline(); saveProject(); });
+    elements.section.addEventListener("change", function () { if (previewRunning) stopPreview(); updateRenderRanges(); updateCaptionPanel(); drawAt(renderRange.start); saveProject(); });
+    elements.previewPlay.addEventListener("click", playPreview);
+    elements.narration.addEventListener("timeupdate", function () { if (!recorder && !previewRunning) drawAt(elements.narration.currentTime); });
+    elements.narration.addEventListener("play", function () { elements.previewState.textContent = "PLAYING"; if (!recorder) { previewRunning = true; previewStart = performance.now(); previewOffset = elements.narration.currentTime; previewFrame = requestAnimationFrame(drawLoop); } });
+    elements.narration.addEventListener("pause", function () {
+      if (previewOutro || (previewRunning && elements.narration.currentTime >= previewRange.end - .05)) { previewOutro = false; return; }
+      if (!recorder) { previewRunning = false; cancelAnimationFrame(previewFrame); drawAt(elements.narration.currentTime || renderRange.start); elements.previewState.textContent = "READY"; }
+    });
+    elements.music.addEventListener("timeupdate", function () { if (!recorder && !previewRunning) drawAt(activeTime()); });
+    elements.renderButton.addEventListener("click", renderVideo);
+    elements.stopButton.addEventListener("click", stopRender);
+    $("#download-captions").addEventListener("click", function () {
+      if (!cues.length) { elements.captionNote.textContent = "Add a script before downloading captions."; return; }
+      var stem = slug(elements.title.value);
+      var clipName = renderRange.index >= 0 ? "-" + slug(scenes[renderRange.index].heading) : "";
+      downloadBlob(new Blob([makeSrt()], { type: "text/plain;charset=utf-8" }), "da-vinci-scriptures" + (selectedSermonNumber ? "-" + selectedSermonNumber : "") + "-" + stem + clipName + ".srt");
+    });
+    $("#copy-metadata").addEventListener("click", function (event) {
+      var button = event.currentTarget;
+      var text = makeMetadataText();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { button.textContent = "Copied"; window.setTimeout(function () { button.textContent = "Copy post text"; }, 1500); }).catch(function () { button.textContent = "Use Download details"; });
+      } else {
+        var box = document.createElement("textarea"); box.value = text; document.body.appendChild(box); box.select(); document.execCommand("copy"); box.remove();
+        button.textContent = "Copied"; window.setTimeout(function () { button.textContent = "Copy post text"; }, 1500);
+      }
+    });
+    $("#download-metadata").addEventListener("click", function () {
+      var info = platformInfo();
+      downloadBlob(new Blob([JSON.stringify(info, null, 2)], { type: "application/json;charset=utf-8" }), "da-vinci-scriptures-" + slug(info.platform) + "-details.json");
+    });
+  }
+
+  coverImage.onload = function () { drawAt(activeTime()); };
+  coverImage.src = "/assets/sermon-0001-cover.webp";
+  bindEvents();
+  initializeProject();
+  fetch("/data/sermons.json")
+    .then(function (response) { if (!response.ok) throw new Error("The library could not be loaded."); return response.json(); })
+    .then(function (data) {
+      records = data.map(function (item) {
+        item.searchText = normalize([item.number, item.title, item.category, item.subcategory].join(" "));
+        return item;
+      });
+      elements.selectedSermon.textContent = selectedSermonNumber ? "SERMON " + selectedSermonNumber + " · Restored local project" : "Choose a sermon from the library or paste your own script below.";
+      var requested = new URL(window.location.href).searchParams.get("sermon");
+      var match = records.find(function (item) { return item.number === String(requested || selectedSermonNumber).padStart(4, "0"); });
+      if (requested && match) setSelectedSermon(match);
+      else if (selectedSermonNumber && match) elements.selectedSermon.textContent = "SERMON " + match.number + " · " + match.category + (match.version ? " · " + match.version : "");
+      if (!requested && !selectedSermonNumber && records.length) {
+        elements.sermonSearch.placeholder = "Search 500 sermons by number, title, or topic";
+      }
+      rebuildTimeline();
+    })
+    .catch(function () { elements.selectedSermon.textContent = "Sermon library unavailable. Paste a script below to continue."; });
+}());

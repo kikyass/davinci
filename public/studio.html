@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07131e">
+  <meta name="description" content="Create landscape and vertical Da Vinci Scriptures videos from the sermon library. Edit scripts, add narration and visuals, and export locally.">
+  <title>Broadcast Studio — The Da Vinci Scriptures</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/studio.css">
+  <script src="/studio.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#studio-main">Skip to studio</a>
+  <div class="studio-app">
+    <header class="studio-topbar">
+      <a class="studio-brand" href="/" aria-label="The Da Vinci Scriptures home">
+        <span class="studio-mark" aria-hidden="true">DV</span>
+        <span><strong>Da Vinci Scriptures</strong><small>Broadcast Studio</small></span>
+      </a>
+      <div class="studio-top-actions">
+        <span class="local-badge"><i></i> LOCAL WORKSPACE</span>
+        <a href="/" class="library-link">Sermon library <span aria-hidden="true">↗</span></a>
+      </div>
+    </header>
+
+    <main id="studio-main">
+      <section class="studio-intro">
+        <p class="studio-eyebrow"><span>01</span> VIDEO WORKSPACE</p>
+        <div class="intro-line">
+          <div>
+            <h1>One sermon.<br><em>Every screen.</em></h1>
+            <p>Shape the story, add your narration and visuals, then export a landscape or vertical video for your channel.</p>
+          </div>
+          <div class="intro-side"><span>THE DA VINCI SCRIPTURES</span><strong>YOUTUBE · FACEBOOK · TIKTOK · INSTAGRAM</strong></div>
+        </div>
+      </section>
+
+      <div class="studio-grid">
+        <aside class="studio-left" aria-label="Project setup">
+          <section class="studio-panel" aria-labelledby="script-panel-title">
+            <div class="panel-heading"><span class="panel-number">01</span><div><p class="panel-kicker">START WITH A TEXT</p><h2 id="script-panel-title">Your script</h2></div><span class="save-state" id="save-state">Saved here</span></div>
+            <label class="field-label" for="sermon-search">Find a sermon</label>
+            <div class="search-field"><span aria-hidden="true">⌕</span><input id="sermon-search" type="search" placeholder="Number, title, or topic" autocomplete="off"><button id="clear-sermon-search" type="button" aria-label="Clear sermon search">×</button></div>
+            <div class="sermon-picks" id="sermon-picks" hidden></div>
+            <div class="selected-sermon" id="selected-sermon">Choose a sermon from the library or paste your own script below.</div>
+            <label class="field-label" for="script-title">Video title</label>
+            <input class="text-input" id="script-title" type="text" maxlength="120" placeholder="A thoughtful title for this video">
+            <label class="field-label" for="script-text">Narration script</label>
+            <textarea class="script-editor" id="script-text" rows="13" placeholder="Paste or edit your narration. Use a short uppercase line to begin a new video section."></textarea>
+            <div class="script-footer"><span id="script-stats">0 words · 0 sections</span><button class="quiet-button" id="clear-script" type="button">Clear</button></div>
+          </section>
+
+          <section class="studio-panel" aria-labelledby="destinations-title">
+            <div class="panel-heading"><span class="panel-number">02</span><div><p class="panel-kicker">CHOOSE OUTPUTS</p><h2 id="destinations-title">Destinations</h2></div></div>
+            <p class="panel-hint">The vertical cut fits all four short-form destinations. Choose one output profile at a time and render each profile you need.</p>
+            <div class="destination-list">
+              <label class="destination-row"><input type="checkbox" data-destination="youtube-full" checked><span class="destination-icon yt">Y</span><span><strong>YouTube video</strong><small>Landscape · 16:9</small></span></label>
+              <label class="destination-row"><input type="checkbox" data-destination="youtube-shorts" checked><span class="destination-icon yt">Y</span><span><strong>YouTube Shorts</strong><small>Vertical · 9:16</small></span></label>
+              <label class="destination-row"><input type="checkbox" data-destination="facebook-reels" checked><span class="destination-icon fb">f</span><span><strong>Facebook Reels</strong><small>Vertical · 9:16</small></span></label>
+              <label class="destination-row"><input type="checkbox" data-destination="tiktok" checked><span class="destination-icon tt">♪</span><span><strong>TikTok</strong><small>Vertical · 9:16</small></span></label>
+              <label class="destination-row"><input type="checkbox" data-destination="instagram-reels" checked><span class="destination-icon ig">◎</span><span><strong>Instagram Reels</strong><small>Vertical · 9:16</small></span></label>
+            </div>
+            <p class="destination-summary" id="destination-summary">5 destinations selected · 2 video formats</p>
+          </section>
+
+          <section class="studio-panel" aria-labelledby="media-title">
+            <div class="panel-heading"><span class="panel-number">03</span><div><p class="panel-kicker">ADD PRODUCTION ASSETS</p><h2 id="media-title">Voice & visuals</h2></div></div>
+            <label class="upload-card" for="narration-file"><span class="upload-symbol">♫</span><span><strong>Narration audio</strong><small id="narration-name">Choose WAV, MP3, M4A, or another browser audio file</small></span><span class="upload-cta">Choose file</span></label>
+            <input class="visually-hidden" id="narration-file" type="file" accept="audio/*">
+            <audio class="audio-player" id="narration-audio" controls preload="metadata" aria-label="Narration audio preview"></audio>
+            <label class="upload-card" for="visual-files"><span class="upload-symbol">▧</span><span><strong>Scene visuals</strong><small id="visual-name">Add photos or illustrations for the video</small></span><span class="upload-cta">Add visuals</span></label>
+            <input class="visually-hidden" id="visual-files" type="file" accept="image/*" multiple>
+            <label class="upload-card upload-card-small" for="music-file"><span class="upload-symbol">♫</span><span><strong>Background music <em>optional</em></strong><small id="music-name">Add a music track</small></span><span class="upload-cta">Choose</span></label>
+            <input class="visually-hidden" id="music-file" type="file" accept="audio/*">
+            <audio class="audio-player" id="music-audio" controls preload="metadata" aria-label="Background music preview"></audio>
+            <label class="volume-row" for="music-volume">Music level <input id="music-volume" type="range" min="0" max="50" value="18"><output id="music-volume-value">18%</output></label>
+            <p class="private-note"><span aria-hidden="true">●</span> Your audio and images are processed in this browser and are not uploaded to the website.</p>
+          </section>
+
+          <section class="studio-panel" aria-labelledby="metadata-title">
+            <div class="panel-heading"><span class="panel-number">04</span><div><p class="panel-kicker">PREPARE THE POST</p><h2 id="metadata-title">Channel details</h2></div></div>
+            <label class="field-label" for="metadata-platform">Format the post for</label>
+            <select class="text-input" id="metadata-platform">
+              <option value="youtube-full">YouTube video</option><option value="youtube-shorts">YouTube Shorts</option><option value="facebook-reels">Facebook Reels</option><option value="tiktok">TikTok</option><option value="instagram-reels">Instagram Reels</option>
+            </select>
+            <label class="field-label" for="post-title">Post title</label>
+            <input class="text-input" id="post-title" type="text" maxlength="150" placeholder="Video title">
+            <label class="field-label" for="post-description">Description</label>
+            <textarea class="post-description" id="post-description" rows="4" placeholder="Add context or a short description for this platform."></textarea>
+            <label class="field-label" for="post-hashtags">Hashtags <span class="optional">optional</span></label>
+            <input class="text-input" id="post-hashtags" type="text" placeholder="#BibleStudy #DaVinciScriptures">
+            <p class="field-note">Add tags you have approved. The studio does not invent hashtags.</p>
+            <div class="metadata-actions"><button class="subtle-button" id="copy-metadata" type="button">Copy post text</button><button class="subtle-button" id="download-metadata" type="button">Download details</button></div>
+          </section>
+        </aside>
+
+        <section class="studio-right" aria-label="Video preview and export">
+          <section class="preview-panel">
+            <div class="preview-heading"><div><p class="panel-kicker">COMPOSITION PREVIEW</p><h2>Video & captions</h2></div><span class="preview-indicator"><i></i><span id="preview-state">READY</span></span></div>
+            <div class="preview-controls">
+              <label for="output-profile">Output format</label>
+              <select id="output-profile">
+                <option value="youtube-full">YouTube video · 16:9</option><option value="youtube-shorts">YouTube Shorts · 9:16</option><option value="facebook-reels">Facebook Reels · 9:16</option><option value="tiktok">TikTok · 9:16</option><option value="instagram-reels">Instagram Reels · 9:16</option>
+              </select>
+              <label for="output-resolution">Resolution</label>
+              <select id="output-resolution"><option value="1080">1080p</option><option value="720">720p</option></select>
+            </div>
+            <div class="clip-controls">
+              <label for="render-scope">Cut</label>
+              <select id="render-scope"><option value="full">Full sermon</option><option value="section">Single section clip</option></select>
+              <label for="render-section">Section</label>
+              <select id="render-section" disabled><option value="0">Introduction</option></select>
+            </div>
+            <div class="preview-stage" id="preview-stage"><canvas id="video-canvas" width="1920" height="1080" role="img" aria-label="Video composition preview"></canvas></div>
+            <div class="preview-readout"><button class="preview-play" id="preview-play" type="button">▶ Preview</button><span id="scene-readout">Load a script to build the scene timeline.</span><span id="time-readout">00:00 / 00:00</span></div>
+            <div class="preview-toggles">
+              <label><input type="checkbox" id="captions-enabled" checked><span>Burn captions into video</span></label>
+              <label class="outro-setting" for="outro-seconds"><span>Outro</span><input id="outro-seconds" type="range" min="0" max="20" step="1" value="10"><output id="outro-value">10 sec</output></label>
+            </div>
+            <div class="render-actions">
+              <div class="render-copy"><strong>Render on this device</strong><span id="render-hint">Choose a narration track to make a video with voice.</span></div>
+              <button class="render-button" id="render-video" type="button"><span aria-hidden="true">▶</span> Render video</button>
+              <button class="stop-button" id="stop-render" type="button" hidden>Stop</button>
+              <a class="download-button" id="download-video" href="#" hidden>Download video ↓</a>
+            </div>
+            <div class="render-progress" id="render-progress" hidden><div><span id="render-progress-label">Preparing…</span><span id="render-progress-time"></span></div><progress id="render-progress-bar" max="100" value="0"></progress></div>
+            <p class="export-note" id="export-note">Video export uses the recording format supported by your browser. This studio creates files locally; upload them through each platform’s own app or website.</p>
+          </section>
+
+          <section class="caption-panel">
+            <div class="caption-heading"><div><p class="panel-kicker">ACCESSIBLE EXPORT</p><h2>Caption file</h2></div><button class="subtle-button" id="download-captions" type="button">Download SRT</button></div>
+            <p id="caption-note">Draft captions are timed across your narration using script length. Review the SRT before publishing.</p>
+            <div class="caption-preview" id="caption-preview">Select a script to create a caption timeline.</div>
+          </section>
+
+          <section class="workflow-note"><span class="workflow-mark">✳</span><div><strong>Your project stays on this device.</strong><p>The website saves script edits and channel details in this browser. Audio and image files need to be selected again if you reopen the studio on another device.</p></div></section>
+        </section>
+      </div>
+      <footer class="studio-footer"><span>THE DA VINCI SCRIPTURES · BROADCAST STUDIO</span><a href="/">Return to the reading library ↑</a></footer>
+    </main>
+  </div>
+</body>
+</html>

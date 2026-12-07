@@ -29,7 +29,10 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .main-nav > a:not(.nav-cta):hover { color: var(--rust); }
 .nav-cta { padding: 12px 17px; border: 1px solid #b4a890; border-radius: 2px; color: var(--ink); }
 .nav-cta span { margin-left: 12px; color: var(--rust); }
-.mobile-cta { display: none; font-size: 12px; font-weight: 600; }
+.mobile-actions { display: none; align-items: center; gap: 7px; }
+.mobile-cta,.mobile-studio { font-size: 11px; font-weight: 600; }
+.mobile-studio { padding: 9px 10px; border: 1px solid var(--deep); background: var(--deep); color: #faf8f1; }
+.mobile-studio span { color: #d9b580; }
 .hero { position: relative; min-height: 540px; padding: 78px clamp(22px,9.4vw,150px) 91px; display: grid; grid-template-columns: minmax(0,1.05fr) minmax(320px,.82fr); align-items: center; gap: clamp(38px,8vw,116px); background: radial-gradient(ellipse at 8% 0%,rgba(255,255,255,.54),transparent 47%),linear-gradient(120deg,#eeeadf 0%,#e8e2d5 100%); }
 .hero-copy { position: relative; z-index: 1; max-width: 650px; }
 .eyebrow { margin: 0; color: var(--rust); font-size: 10px; line-height: 1.5; font-weight: 700; letter-spacing: .17em; text-transform: uppercase; }
@@ -44,6 +47,8 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .button-dark { color: #faf8f1; background: var(--deep); }
 .button-dark:hover { background: #3c4b43; }
 .button-dark span { color: #d9b580; font-size: 16px; }
+.button-outline { border: 1px solid #b4a890; color: var(--ink); }
+.button-outline span { color: var(--rust); font-size: 16px; }
 .hero-note { display: flex; align-items: center; gap: 9px; color: #747367; font-size: 8px; font-weight: 600; letter-spacing: .12em; white-space: nowrap; }
 .note-rule { width: 19px; height: 1px; background: var(--gold); }
 .hero-footnote { display: flex; align-items: center; gap: 11px; margin-top: 68px; color: #817b6d; font-size: 8px; font-weight: 600; letter-spacing: .16em; }
@@ -139,6 +144,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .reader-body h2 { margin: 31px 0 11px; color: #29342f; font: 500 21px/1.2 var(--serif); }
 .reader-toolbar { min-height: 63px; padding: 10px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line); background: #f4f0e7; }
 .reader-tools { display: flex; gap: 10px; }
+.reader-tools a.reader-action { display: inline-flex; align-items: center; text-decoration: none; }
 .reader-action { min-height: 34px; padding: 0 10px; border: 1px solid #cbc3b5; background: transparent; color: #50544d; font-size: 10px; cursor: pointer; }
 .reader-action:hover { border-color: var(--gold); color: var(--rust); }
 .reader-download { border-color: var(--deep); background: var(--deep); color: #faf8f1; }
@@ -161,7 +167,8 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
   .brand-mark { width: 36px; height: 36px; font-size: 13px; }
   .brand-wordmark { font-size: 9px; }
   .main-nav { display: none; }
-  .mobile-cta { display: inline-flex; align-items: center; gap: 10px; padding: 9px 11px; border: 1px solid #b4a890; }
+  .mobile-actions { display: flex; }
+  .mobile-cta { display: inline-flex; align-items: center; gap: 7px; padding: 9px 9px; border: 1px solid #b4a890; }
   .mobile-cta span { color: var(--rust); }
   .hero { min-height: auto; padding: 52px 22px 70px; grid-template-columns: 1fr; gap: 34px; }
   .hero h1 { max-width: 500px; margin-top: 22px; font-size: clamp(45px,12vw,66px); }

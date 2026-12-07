@@ -54,7 +54,7 @@
     var counts = {};
     allSermons.forEach(function (sermon) { counts[sermon.category] = (counts[sermon.category] || 0) + 1; });
     var categories = Object.keys(counts);
-    var html = '<button class="topic-card' + (!selectedCategory ? " is-active" : "") + '" type="button" data-category=""><span class="topic-card-number">✳</span><span class="topic-card-name">All collections</span><span class="topic-card-count">1,000 TEXTS</span></button>';
+    var html = '<button class="topic-card' + (!selectedCategory ? " is-active" : "") + '" type="button" data-category=""><span class="topic-card-number">✳</span><span class="topic-card-name">All collections</span><span class="topic-card-count">' + allSermons.length.toLocaleString() + ' TEXTS</span></button>';
     categories.forEach(function (category, index) {
       html += '<button class="topic-card' + (selectedCategory === category ? " is-active" : "") + '" type="button" data-category="' + escapeHtml(category) + '"><span class="topic-card-number">' + String(index + 1).padStart(2, "0") + '</span><span class="topic-card-name">' + escapeHtml(category) + '</span><span class="topic-card-count">' + String(counts[category]).padStart(3, "0") + ' TEXTS</span></button>';
     });
@@ -104,6 +104,7 @@
     var sermon = allSermons.find(function (item) { return item.number === String(number).padStart(4, "0"); });
     if (!sermon) return;
     activeSermon = sermon;
+    document.getElementById("video-from-sermon").href = "/studio.html?sermon=" + encodeURIComponent(sermon.number);
     var words = compactText(sermon.text).split(/\s+/).filter(Boolean).length;
     var minutes = Math.max(1, Math.ceil(words / 220));
     readerArticle.innerHTML = '<p class="reader-kicker">THE DA VINCI SCRIPTURES &nbsp;·&nbsp; № ' + escapeHtml(sermon.number) + '</p><h1 id="reader-title">' + escapeHtml(sermon.title) + '</h1><p class="reader-subcategory">' + escapeHtml(sermon.category) + ' &nbsp; / &nbsp; ' + escapeHtml(sermon.subcategory) + (sermon.version ? ' &nbsp; · &nbsp; ' + escapeHtml(sermon.version) : '') + ' &nbsp; · &nbsp; ' + minutes + ' MIN READ</p><div class="reader-rule"></div><div class="reader-body">' + textMarkup(sermon) + '</div>';

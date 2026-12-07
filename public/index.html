@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f2eee4">
-  <meta name="description" content="Explore 1,000 complete sermon texts from The Da Vinci Scriptures. Search biblical mysteries, everyday questions, relationships, work, and spiritual life.">
+  <meta name="description" content="Explore the first 500 sermon texts from The Da Vinci Scriptures. Search biblical mysteries, everyday questions, relationships, work, and spiritual life.">
   <meta property="og:type" content="website">
   <meta property="og:title" content="The Da Vinci Scriptures">
   <meta property="og:description" content="A thousand questions. A deeper way to read. Explore the searchable collection of sermon texts.">
@@ -29,9 +29,12 @@
         <a href="#topics">Collections</a>
         <a href="#collection">Sermon library</a>
         <a href="#about">About</a>
-        <a class="nav-cta" href="#collection">Find a sermon <span aria-hidden="true">↗</span></a>
+        <a class="nav-cta" href="/studio.html">Broadcast Studio <span aria-hidden="true">↗</span></a>
       </nav>
-      <a class="mobile-cta" href="#collection" aria-label="Find a sermon">Explore <span aria-hidden="true">↗</span></a>
+      <div class="mobile-actions">
+        <a class="mobile-cta" href="#collection" aria-label="Explore the library">Library <span aria-hidden="true">↓</span></a>
+        <a class="mobile-studio" href="/studio.html">Studio <span aria-hidden="true">↗</span></a>
+      </div>
     </header>
 
     <main id="main">
@@ -42,7 +45,8 @@
           <p class="hero-lede">Explore a collection of complete sermon texts on biblical mysteries, spiritual life, and the questions woven through everyday life.</p>
           <div class="hero-actions">
             <a class="button button-dark" href="#collection">Browse the library <span aria-hidden="true">↘</span></a>
-            <span class="hero-note"><span class="note-rule"></span> 1,000 SERMON TEXTS · 10 COLLECTIONS</span>
+            <a class="button button-outline" href="/studio.html">Make a video <span aria-hidden="true">↗</span></a>
+            <span class="hero-note"><span class="note-rule"></span> 500 SERMON TEXTS · 10 COLLECTIONS</span>
           </div>
           <div class="hero-footnote"><span>READ WITH CURIOSITY</span><span class="hero-footnote-star">✳</span><span>RETURN TO THE TEXT</span></div>
         </div>
@@ -58,7 +62,7 @@
             <span class="featured-arrow" aria-hidden="true">↗</span>
           </figcaption>
         </figure>
-        <div class="hero-index" aria-hidden="true"><span>THE DA VINCI SCRIPTURES</span><span>ARCHIVE / 0001—1000</span></div>
+        <div class="hero-index" aria-hidden="true"><span>THE DA VINCI SCRIPTURES</span><span>ARCHIVE / 0001—0500</span></div>
       </section>
 
       <section class="topics-section section-wrap" id="topics" aria-labelledby="topics-title">
@@ -74,7 +78,7 @@
       <section class="library-section" id="collection" aria-labelledby="library-title">
         <div class="library-inner">
           <div class="library-heading">
-            <div><p class="eyebrow">THE COMPLETE COLLECTION</p><h2 id="library-title">Find a sermon.</h2></div>
+          <div><p class="eyebrow">SERMONS 0001–0500</p><h2 id="library-title">Find a sermon.</h2></div>
             <p class="library-intro">Search by title, topic, or a phrase from the text.</p>
           </div>
           <label class="search-box" for="search-input">
@@ -82,7 +86,7 @@
             <input id="search-input" type="search" placeholder="Try “wisdom”, “fear”, or “the garden of Eden”" autocomplete="off" aria-describedby="search-help">
             <span class="search-shortcut" aria-hidden="true">⌘ K</span>
           </label>
-          <div id="search-help" class="visually-hidden">Search all 1,000 sermon titles and texts.</div>
+          <div id="search-help" class="visually-hidden">Search all 500 sermon titles and texts.</div>
           <div class="library-meta">
             <p id="result-count" class="result-count" role="status" aria-live="polite">Loading the library…</p>
             <button class="reset-filter" id="reset-filter" type="button" hidden>Clear filters <span aria-hidden="true">×</span></button>
@@ -97,11 +101,11 @@
         <div class="about-copy">
           <p class="eyebrow">ABOUT THE COLLECTION</p>
           <h2 id="about-title">Big questions deserve thoughtful reading.</h2>
-          <p>The Da Vinci Scriptures brings together one thousand sermon texts across ten collections. Begin with a mystery, a verse, a hard season, or a question about ordinary life—then follow the reading wherever it leads.</p><p class="edition-note">TEXT EDITION: Sermons 0001–0500 use Master Preacher 13.1; 0501–1000 retain the previously published text.</p>
+          <p>The Da Vinci Scriptures brings together 500 sermon texts across ten collections. Begin with a mystery, a verse, a hard season, or a question about ordinary life—then follow the reading wherever it leads.</p><p class="edition-note">TEXT EDITION: Sermons 0001–0500 use Master Preacher 13.1.</p>
           <a class="text-link" href="#collection">Open the reading library <span aria-hidden="true">↗</span></a>
         </div>
         <div class="about-stats">
-          <div><strong>1,000</strong><span>COMPLETE TEXTS</span></div>
+          <div><strong>500</strong><span>COMPLETE TEXTS</span></div>
           <div><strong>10</strong><span>TOPIC COLLECTIONS</span></div>
           <div><strong>01</strong><span>PLACE TO BEGIN</span></div>
         </div>
@@ -125,6 +129,7 @@
       <div class="reader-toolbar">
         <button class="reader-action" id="previous-sermon" type="button">← Previous</button>
         <div class="reader-tools">
+          <a class="reader-action" id="video-from-sermon" href="/studio.html">Make video ↗</a>
           <button class="reader-action" id="copy-link" type="button">Copy link</button>
           <button class="reader-action reader-download" id="download-sermon" type="button">Download text ↓</button>
         </div>
