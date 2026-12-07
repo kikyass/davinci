@@ -106,7 +106,7 @@
     activeSermon = sermon;
     var words = compactText(sermon.text).split(/\s+/).filter(Boolean).length;
     var minutes = Math.max(1, Math.ceil(words / 220));
-    readerArticle.innerHTML = '<p class="reader-kicker">THE DA VINCI SCRIPTURES &nbsp;·&nbsp; № ' + escapeHtml(sermon.number) + '</p><h1 id="reader-title">' + escapeHtml(sermon.title) + '</h1><p class="reader-subcategory">' + escapeHtml(sermon.category) + ' &nbsp; / &nbsp; ' + escapeHtml(sermon.subcategory) + ' &nbsp; · &nbsp; ' + minutes + ' MIN READ</p><div class="reader-rule"></div><div class="reader-body">' + textMarkup(sermon) + '</div>';
+    readerArticle.innerHTML = '<p class="reader-kicker">THE DA VINCI SCRIPTURES &nbsp;·&nbsp; № ' + escapeHtml(sermon.number) + '</p><h1 id="reader-title">' + escapeHtml(sermon.title) + '</h1><p class="reader-subcategory">' + escapeHtml(sermon.category) + ' &nbsp; / &nbsp; ' + escapeHtml(sermon.subcategory) + (sermon.version ? ' &nbsp; · &nbsp; ' + escapeHtml(sermon.version) : '') + ' &nbsp; · &nbsp; ' + minutes + ' MIN READ</p><div class="reader-rule"></div><div class="reader-body">' + textMarkup(sermon) + '</div>';
     document.getElementById("previous-sermon").disabled = Number(sermon.number) <= 1;
     document.getElementById("next-sermon").disabled = Number(sermon.number) >= allSermons.length;
     updateAddress(sermon.number, push);

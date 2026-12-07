@@ -1,6 +1,6 @@
 # The Da Vinci Scriptures
 
-A responsive, searchable reading library for 1,000 complete sermon texts, arranged in ten topic collections.
+A responsive, searchable reading library for 1,000 complete sermon texts, arranged in ten topic collections. Sermons 0001–0500 use Master Preacher 13.1; sermons 0501–1000 retain the previously published text.
 
 ## Browse
 
